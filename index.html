@@ -70,5 +70,15 @@ redirect_from: /publications/
 
     <footer>&copy; {{ site.time | date: "%Y" }} Yizheng Jiao</footer>
   </main>
+  <script>
+    // When embedded (e.g. in Google Sites), open links in a new tab:
+    // sites like GitHub/arXiv refuse to load inside an iframe.
+    if (window.top !== window.self) {
+      document.querySelectorAll('a[href]').forEach(function (a) {
+        a.target = '_blank';
+        a.rel = 'noopener';
+      });
+    }
+  </script>
 </body>
 </html>
