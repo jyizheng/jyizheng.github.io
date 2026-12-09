@@ -1,0 +1,1 @@
+<li>{% if include.p.venue %}<b>[{{ include.p.venue }}]:</b> {% endif %}{% if include.p.authors != "" %}{{ include.p.authors | replace: "Yizheng Jiao", "<b>Yizheng Jiao</b>" }}. {% endif %}<b><i>{{ include.p.title }}</i></b>.{% if include.p.note %} {{ include.p.note }}{% endif %}{% if include.p.link %} <a href="{{ include.p.link }}">[link]</a>{% endif %}</li>

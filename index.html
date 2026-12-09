@@ -1,14 +1,74 @@
 ---
 title: Home
-layout: base
+layout: standalone
+redirect_from: /publications/
 ---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yizheng Jiao's Homepage</title>
+  <link rel="icon" href="{{ site.favicon | relative_url }}">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+  <style>
+    body { margin: 0; font-family: "Lato", Helvetica, Arial, sans-serif; color: #212121; font-size: 17px; line-height: 1.75; background: #fff; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; padding: 14px 30px; }
+    .topbar .brand { font-size: 24px; font-weight: 300; color: #212121; }
+    .topbar nav a { margin-left: 22px; color: #212121; text-decoration: none; font-size: 16px; }
+    .topbar nav a:hover { color: #1a1adb; }
+    h1.name { text-align: center; color: #1a1adb; font-weight: 400; font-size: clamp(44px, 7vw, 84px); letter-spacing: 1px; margin: 40px 0 110px; }
+    main { max-width: 1300px; margin: 0 auto; padding: 0 40px 80px; }
+    .bio { display: flex; gap: 56px; align-items: flex-start; flex-wrap: wrap; margin-left: 0; }
+    .bio img { width: 253px; height: 253px; object-fit: cover; }
+    .bio .info { padding-top: 22px; }
+    .bio .info p { margin: 0 0 18px; }
+    .bio .info .gap { margin-top: 36px; }
+    h2 { font-size: 22px; font-weight: 700; margin: 120px 0 40px 12px; }
+    h3 { font-size: 20px; font-weight: 700; margin: 34px 0 18px 12px; }
+    ul.pubs { list-style: none; margin: 0; padding-left: 72px; }
+    ul.pubs li { margin-bottom: 18px; }
+    a { color: #1a1adb; }
+    footer { text-align: center; color: #888; font-size: 14px; margin-top: 60px; }
+    @media (max-width: 700px) { .bio { gap: 20px; } ul.pubs { padding-left: 20px; } h1.name { margin-bottom: 50px; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand">Yizheng Jiao's Homepage</span>
+    <nav>
+      <a href="{{ '/blog/' | relative_url }}">Blog</a>
+      <a href="https://github.com/jyizheng">GitHub</a>
+    </nav>
+  </div>
 
-<h1>My Latest Blogs</h1>
+  <h1 class="name">Yizheng Jiao</h1>
 
-<div class="blog-post">
-    {% for post in site.posts limit:5 %}
-    <h2><a href="{{ post.url | prepend: site.baseurl | prepend: site.url }}">{{ post.title }}</a><h2>
-    <h3><i class="fas fa-calendar-alt"></i> {{ post.date | date_to_long_string }}</h3>
-    <p>{{ post.excerpt }} <a href="{{ post.url | absolute_url }}">[...]</a></p>
-    {% endfor -%}
-</div>
+  <main>
+    <section class="bio">
+      <img src="{{ '/img/my_image.png' | relative_url }}" alt="Yizheng Jiao">
+      <div class="info">
+        <p>Ph.D from Computer Science Department at The University of North Carolina at Chapel Hill</p>
+        <p>Senior Software Engineer of Model Performance Team at Baseten</p>
+        <p class="gap">Email: jyizheng AT gmail.com</p>
+        <p class="gap"><b>Research Interests</b></p>
+        <p>LLM Systems, Storage System, High Performance Computing and GPU Architecture</p>
+      </div>
+    </section>
+
+    {% assign pubs = site.data.publications %}
+    <h2 id="publications">Publications</h2>
+
+    <h3>Preprints:</h3>
+    <ul class="pubs">{% for p in pubs.preprints %}{% include pub.html p=p %}{% endfor %}</ul>
+
+    <h3>Conference:</h3>
+    <ul class="pubs">{% for p in pubs.conference %}{% include pub.html p=p %}{% endfor %}</ul>
+
+    <h3>Patent:</h3>
+    <ul class="pubs">{% for p in pubs.patents %}{% include pub.html p=p %}{% endfor %}</ul>
+
+    <footer>&copy; {{ site.time | date: "%Y" }} Yizheng Jiao</footer>
+  </main>
+</body>
+</html>
