@@ -1,13 +1,8 @@
-<div class="sidebar">
-    <h1 class="site-header">{{ site.title }}</h1>
-    {% assign author = site.github_username -%}
-    <a href="{{ '/' | absolute_url }}">{% avatar user=author size=200 -%}</a>
-    <br>
-    <h2><a href="{{ '/about.html' | absolute_url }}">About</a></h2>
-    <h2><a href="{{ '/blog/' | absolute_url }}">Blogs</a></h2>
-    <h2><a href="{{ '/publications/' | absolute_url }}">Publications</a></h2>
-
-    <!-- The quote is now at the bottom with a specific class for styling -->
-    <h4 class="sidebar-quote">{{ site.description }}</h4>
+<div class="topbar">
+    <a class="brand" href="{{ '/' | relative_url }}">Yizheng Jiao's Homepage</a>
+    <nav>
+        <a href="{{ '/' | relative_url }}">Home</a>
+        <a href="{{ '/blog/' | relative_url }}">Blog</a>
+        <a href="https://github.com/jyizheng">GitHub</a>
+    </nav>
 </div>
-
