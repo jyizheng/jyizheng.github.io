@@ -2,36 +2,34 @@
 layout: list
 title: Blog
 ---
+{% assign zh_posts = site.posts | where: "lang", "zh" %}
+{% assign en_posts = site.posts | where: "lang", "en" %}
+
+<div class="lang-tabs">
+    <a href="#zh">中文 <span>({{ zh_posts.size }})</span></a>
+    <a href="#en">English <span>({{ en_posts.size }})</span></a>
+</div>
 
 <div class="blog-post">
-    <!-- {% for post in site.posts %}
-    <h2><a href="{{ post.url | prepend: site.baseurl | prepend: site.url }}">{{ post.title }}</a><h2>
-    <h3><i class="fas fa-calendar-alt"></i> {{ post.date | date_to_long_string }}</h3>
-    <p>{{ post.excerpt }} <a href="{{ post.url | absolute_url }}">[...]</a></p>
-    {% endfor -%} -->
-    <!-- This loops through the paginated posts -->
-    {% for post in paginator.posts %}
+    <h2 class="lang-heading" id="zh">中文</h2>
+    {% for post in zh_posts %}
+    <div class="post-item">
+        <h2><a href="{{ post.url | relative_url }}">{{ post.title }}</a></h2>
+        <p class="post-date">{{ post.date | date_to_long_string }}</p>
+        <p>{{ post.excerpt | strip_html | truncate: 220 }} <a href="{{ post.url | relative_url }}">阅读全文 &rarr;</a></p>
+    </div>
+    {% else %}
+    <p class="empty">暂无文章。</p>
+    {% endfor %}
+
+    <h2 class="lang-heading" id="en">English</h2>
+    {% for post in en_posts %}
     <div class="post-item">
         <h2><a href="{{ post.url | relative_url }}">{{ post.title }}</a></h2>
         <p class="post-date">{{ post.date | date_to_long_string }}</p>
         <p>{{ post.excerpt | strip_html | truncate: 220 }} <a href="{{ post.url | relative_url }}">Read more &rarr;</a></p>
     </div>
+    {% else %}
+    <p class="empty">No posts yet.</p>
     {% endfor %}
-</div>
-
-<!-- Pagination links -->
-<div class="pagination">
-  {% if paginator.previous_page %}
-    <a href="{{ paginator.previous_page_path | absolute_url }}" class="previous">&larr; Previous</a>
-  {% else %}
-    <span class="previous">Previous</span>
-  {% endif %}
-  <span class="page_number ">
-    Page: {{ paginator.page }} of {{ paginator.total_pages }}
-  </span>
-  {% if paginator.next_page %}
-    <a href="{{ paginator.next_page_path | absolute_url }}" class="next">Next &rarr;</a>
-  {% else %}
-    <span class="next ">Next</span>
-  {% endif %}
 </div>
