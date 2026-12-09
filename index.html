@@ -12,9 +12,11 @@ redirect_from: /publications/
   <link rel="icon" href="{{ site.favicon | relative_url }}">
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
   <style>
+    html { scrollbar-gutter: stable; }
     body { margin: 0; font-family: "Lato", Helvetica, Arial, sans-serif; color: #212121; font-size: 17px; line-height: 1.75; background: #fff; }
     .topbar { display: flex; justify-content: space-between; align-items: center; max-width: 1300px; margin: 0 auto; padding: 14px 40px; box-sizing: border-box; }
-    .topbar .brand { font-size: 24px; font-weight: 300; color: #212121; }
+    .topbar .brand { font-size: 24px; font-weight: 300; color: #212121; text-decoration: none; }
+    .topbar .brand:hover { color: #1a1adb; }
     .topbar nav a { margin-left: 22px; color: #212121; text-decoration: none; font-size: 16px; }
     .topbar nav a:hover { color: #1a1adb; }
     h1.name { text-align: center; color: #1a1adb; font-weight: 400; font-size: clamp(44px, 7vw, 84px); letter-spacing: 1px; margin: 40px 0 110px; }
@@ -34,13 +36,7 @@ redirect_from: /publications/
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <span class="brand">Yizheng Jiao's Homepage</span>
-    <nav>
-      <a href="{{ '/blog/' | relative_url }}">Blog</a>
-      <a href="https://github.com/jyizheng">GitHub</a>
-    </nav>
-  </div>
+  {% include sidebar.html %}
 
   <h1 class="name">Yizheng Jiao</h1>
 
