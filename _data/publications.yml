@@ -12,6 +12,9 @@ preprints:
     link: "https://arxiv.org/abs/2608.00965"
 
 conference:
+  - venue: "FAST 2027"
+    authors: "Yizheng Jiao, Wenhan Ji, Xiaolong Huang, Yuqi Mai, Debnil Sur, Xilin Tang, Shawn Khandia, Alex Conway, Rob Johnson, Don Porter"
+    title: "NeedleDB: Simpler and Faster Data Protection for Key-Value Stores"
   - venue: "ICML 2026"
     authors: ""
     title: "A Very Big Video Reasoning Suite"
