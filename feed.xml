@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Yizheng Jiao</title>
+    <description>&quot;The only true wisdom is in knowing you know nothing.&quot;
+</description>
+    <link>https://jyizheng.github.io/</link>
+    <atom:link href="https://jyizheng.github.io/feed.xml" rel="self" type="application/rss+xml"/>
+    <pubDate>18 December 2026</pubDate>
+    <lastBuildDate>18 December 2026</lastBuildDate>
+    <generator>Jekyll v3.10.0</generator>
+    
+      <item>
+        <title>RD-Agent 学习 (四): 配置管理设计五大原则深度剖析</title>
+        <description>&lt;p&gt;在现代软件开发中，如何优雅地管理配置是一个至关重要的问题。一个好的配置系统能让应用更健壮、更灵活，也更易于维护。最近，在研究微软开源的 AI 代理项目 &lt;a href=&quot;https://github.com/microsoft/RD-Agent&quot;&gt;microsoft/RD-Agent&lt;/a&gt; 时，我们发现其配置管理部分的设计非常出色，堪称典范。&lt;/p&gt;
+
+</description>
+        <pubDate>10 July 2025</pubDate>
+        <link>https://jyizheng.github.io/blog/1544-rd-agent-part-4-config-principles.html</link>
+        <guid isPermaLink="true">https://jyizheng.github.io/blog/1544-rd-agent-part-4-config-principles.html</guid>
+        
+        
+        <category>rd-agent-study</category>
+        
+      </item>
+    
+      <item>
+        <title>RD-Agent 学习 (三): 代码实现：Agent 如何自主学习与演进</title>
+        <description>&lt;p&gt;理解了宏观架构后，我们在这篇博客中将尝试深入代码，探究 &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;RD-Agent&lt;/code&gt; 是如何具体实现自主学习和演进的。&lt;/p&gt;
+
+</description>
+        <pubDate>10 July 2025</pubDate>
+        <link>https://jyizheng.github.io/blog/1450-rd-agent-part-3-core-logic.html</link>
+        <guid isPermaLink="true">https://jyizheng.github.io/blog/1450-rd-agent-part-3-core-logic.html</guid>
+        
+        
+        <category>rd-agent-study</category>
+        
+      </item>
+    
+      <item>
+        <title>RD-Agent 学习 (二): 核心架构：双循环的 R&amp;D 框架</title>
+        <description>&lt;p&gt;在完成基础的环境搭建后，本篇我们来深入探讨 &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;RD-Agent&lt;/code&gt; 的核心架构。&lt;/p&gt;
+
+</description>
+        <pubDate>10 July 2025</pubDate>
+        <link>https://jyizheng.github.io/blog/1430-rd-agent-part-2-architecture.html</link>
+        <guid isPermaLink="true">https://jyizheng.github.io/blog/1430-rd-agent-part-2-architecture.html</guid>
+        
+        
+        <category>rd-agent-study</category>
+        
+      </item>
+    
+      <item>
+        <title>RD-Agent 学习 (一): 项目概览与环境设置</title>
+        <description>&lt;p&gt;这是 &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;RD-Agent&lt;/code&gt; 学习系列的第一篇。在这篇文章中，我们将首先对项目进行一个宏观的了解，然后按照官方文档的指引，完成本地开发环境的搭建和基础的健康检查。&lt;/p&gt;
+
+</description>
+        <pubDate>10 July 2025</pubDate>
+        <link>https://jyizheng.github.io/blog/1420-rd-agent-part-1-setup.html</link>
+        <guid isPermaLink="true">https://jyizheng.github.io/blog/1420-rd-agent-part-1-setup.html</guid>
+        
+        
+        <category>rd-agent-study</category>
+        
+      </item>
+    
+      <item>
+        <title>学习系列: 微软 RD-Agent 源码深度解析</title>
+        <description>&lt;p&gt;微软的 &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;RD-Agent&lt;/code&gt; 是一个旨在通过大语言模型（LLM）自动化工业研发（R&amp;amp;D）流程的开源框架。它通过“研究 (Research)”和“开发 (Development)”两个核心组件，实现了想法的提出、验证和迭代优化，尤其在数据驱动的场景下，如量化交易和医疗预测中展现了巨大潜力。&lt;/p&gt;
+
+</description>
+        <pubDate>10 July 2025</pubDate>
+        <link>https://jyizheng.github.io/blog/1340-rd-agent-series-toc.html</link>
+        <guid isPermaLink="true">https://jyizheng.github.io/blog/1340-rd-agent-series-toc.html</guid>
+        
+        
+        <category>rd-agent-study</category>
+        
+      </item>
+    
+  </channel>
+</rss>

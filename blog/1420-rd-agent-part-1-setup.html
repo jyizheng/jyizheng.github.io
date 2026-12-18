@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html>
+    <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+  <link type="application/atom+xml" rel="alternate" href="https://jyizheng.github.io/feed.xml" title="Yizheng Jiao" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.1/css/all.min.css" integrity="sha512-+4zCK9k+qNFUR5X+cKL9EIR+ZOhtIloNl9GIKS57V1MyNsYpYcUrUeQc9vNfzsWfV28IaLL3i96P9sdNyeRssA==" crossorigin="anonymous" />
+  <link type="application/atom+xml" rel="alternate" href="https://jyizheng.github.io/feed.xml" title="Jekyll releases posts" />
+  <link rel="preload" href="https://jyizheng.github.io/css/style.css?v=1797617799" as="style">
+  <link rel="stylesheet" href="https://jyizheng.github.io/css/style.css?v=1797617799">
+  <link rel="icon" type="image/x-icon" href="https://jyizheng.github.io/img/atlas.png">
+  <!-- Begin Jekyll SEO tag v2.9.1 -->
+<title>RD-Agent 学习 (一): 项目概览与环境设置 | Yizheng Jiao</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="RD-Agent 学习 (一): 项目概览与环境设置" />
+<meta name="author" content="jyizheng" />
+<meta property="og:locale" content="zh" />
+<meta name="description" content="这是 RD-Agent 学习系列的第一篇。在这篇文章中，我们将首先对项目进行一个宏观的了解，然后按照官方文档的指引，完成本地开发环境的搭建和基础的健康检查。" />
+<meta name="twitter:description" property="og:description" content="这是 RD-Agent 学习系列的第一篇。在这篇文章中，我们将首先对项目进行一个宏观的了解，然后按照官方文档的指引，完成本地开发环境的搭建和基础的健康检查。" />
+<link rel="canonical" href="https://jyizheng.github.io/blog/1420-rd-agent-part-1-setup.html" />
+<meta property="og:url" content="https://jyizheng.github.io/blog/1420-rd-agent-part-1-setup.html" />
+<meta property="og:site_name" content="Yizheng Jiao" />
+<meta property="og:image" content="https://jyizheng.github.io/img/preview.png" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2025-07-10T06:20:00+00:00" />
+<meta property="article:modified_time" content="2025-07-10T06:20:00+00:00" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://jyizheng.github.io/img/preview.png" />
+<meta name="twitter:title" content="RD-Agent 学习 (一): 项目概览与环境设置" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"jyizheng"},"dateModified":"2025-07-10T06:20:00+00:00","datePublished":"2025-07-10T06:20:00+00:00","description":"这是 RD-Agent 学习系列的第一篇。在这篇文章中，我们将首先对项目进行一个宏观的了解，然后按照官方文档的指引，完成本地开发环境的搭建和基础的健康检查。","headline":"RD-Agent 学习 (一): 项目概览与环境设置","image":"https://jyizheng.github.io/img/preview.png","mainEntityOfPage":{"@type":"WebPage","@id":"https://jyizheng.github.io/blog/1420-rd-agent-part-1-setup.html"},"url":"https://jyizheng.github.io/blog/1420-rd-agent-part-1-setup.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+  <title>RD-Agent 学习 (一): 项目概览与环境设置Yizheng Jiao</title>
+</head><body>
+        <div class="topbar">
+    <a class="brand" href="/">Yizheng Jiao's Homepage</a>
+    <nav>
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="https://github.com/jyizheng">GitHub</a>
+    </nav>
+</div>
+
+        <div class="content">
+
+            <h1>RD-Agent 学习 (一): 项目概览与环境设置</h1>
+            
+                <p class="post-date">10 July 2025</p>
+            
+            <p>这是 <code class="language-plaintext highlighter-rouge">RD-Agent</code> 学习系列的第一篇。在这篇文章中，我们将首先对项目进行一个宏观的了解，然后按照官方文档的指引，完成本地开发环境的搭建和基础的健康检查。</p>
+
+<h2 id="项目目标">项目目标</h2>
+
+<p><code class="language-plaintext highlighter-rouge">RD-Agent</code> 的核心目标是自动化高价值、可重复的工业研发流程。它不仅仅是一个代码执行的 Copilot，更是一个能够主动提出想法、并通过与真实世界数据交互来验证和优化这些想法的自主代理 (Agent)。</p>
+
+<h2 id="环境搭建步骤">环境搭建步骤</h2>
+
+<ol>
+  <li><strong>克隆仓库</strong>
+    <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>git clone <span class="o">[</span>https://github.com/microsoft/RD-Agent.git]<span class="o">(</span>https://github.com/microsoft/RD-Agent.git<span class="o">)</span>
+<span class="nb">cd </span>RD-Agent
+</code></pre></div>    </div>
+  </li>
+  <li>
+    <p><strong>安装依赖</strong>
+<em>(此处可以记录您在安装过程中遇到的具体步骤和可能的问题…)</em></p>
+  </li>
+  <li><strong>运行健康检查</strong>
+根据文档，项目提供了一个健康检查脚本来验证 Docker 和端口占用情况。
+    <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>rdagent health_check
+</code></pre></div>    </div>
+  </li>
+</ol>
+
+<p>在下一篇文章中，我们将深入其核心架构。</p>
+
+<hr />
+<p><a href="/blog/1340-rd-agent-series-toc.html"><strong>返回系列目录</strong></a> | <a href="/blog/1430-rd-agent-part-2-architecture.html"><strong>下一篇：核心架构：双循环的 R&amp;D 框架</strong></a></p>
+
+
+        </div>
+        <footer>&copy; 2026 Yizheng Jiao</footer>
+</body>
+</html>
