@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+    <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+  <link type="application/atom+xml" rel="alternate" href="https://jyizheng.github.io/feed.xml" title="Yizheng Jiao" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.1/css/all.min.css" integrity="sha512-+4zCK9k+qNFUR5X+cKL9EIR+ZOhtIloNl9GIKS57V1MyNsYpYcUrUeQc9vNfzsWfV28IaLL3i96P9sdNyeRssA==" crossorigin="anonymous" />
+  <link type="application/atom+xml" rel="alternate" href="https://jyizheng.github.io/feed.xml" title="Jekyll releases posts" />
+  <link rel="preload" href="https://jyizheng.github.io/css/style.css?v=1797811372" as="style">
+  <link rel="stylesheet" href="https://jyizheng.github.io/css/style.css?v=1797811372">
+  <link rel="icon" type="image/x-icon" href="https://jyizheng.github.io/img/atlas.png">
+  <!-- Begin Jekyll SEO tag v2.9.1 -->
+<title>RD-Agent 学习 (二): 核心架构：双循环的 R&amp;D 框架 | Yizheng Jiao</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="RD-Agent 学习 (二): 核心架构：双循环的 R&amp;D 框架" />
+<meta name="author" content="jyizheng" />
+<meta property="og:locale" content="zh" />
+<meta name="description" content="在完成基础的环境搭建后，本篇我们来深入探讨 RD-Agent 的核心架构。" />
+<meta name="twitter:description" property="og:description" content="在完成基础的环境搭建后，本篇我们来深入探讨 RD-Agent 的核心架构。" />
+<link rel="canonical" href="https://jyizheng.github.io/blog/1430-rd-agent-part-2-architecture.html" />
+<meta property="og:url" content="https://jyizheng.github.io/blog/1430-rd-agent-part-2-architecture.html" />
+<meta property="og:site_name" content="Yizheng Jiao" />
+<meta property="og:image" content="https://jyizheng.github.io/img/preview.png" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2025-07-10T06:30:00+00:00" />
+<meta property="article:modified_time" content="2025-07-10T06:30:00+00:00" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://jyizheng.github.io/img/preview.png" />
+<meta name="twitter:title" content="RD-Agent 学习 (二): 核心架构：双循环的 R&amp;D 框架" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"jyizheng"},"dateModified":"2025-07-10T06:30:00+00:00","datePublished":"2025-07-10T06:30:00+00:00","description":"在完成基础的环境搭建后，本篇我们来深入探讨 RD-Agent 的核心架构。","headline":"RD-Agent 学习 (二): 核心架构：双循环的 R\u0026amp;D 框架","image":"https://jyizheng.github.io/img/preview.png","mainEntityOfPage":{"@type":"WebPage","@id":"https://jyizheng.github.io/blog/1430-rd-agent-part-2-architecture.html"},"url":"https://jyizheng.github.io/blog/1430-rd-agent-part-2-architecture.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+  <title>RD-Agent 学习 (二): 核心架构：双循环的 R&D 框架Yizheng Jiao</title>
+</head><body>
+        <div class="topbar">
+    <a class="brand" href="/">Yizheng Jiao's Homepage</a>
+    <nav>
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="https://github.com/jyizheng">GitHub</a>
+    </nav>
+</div>
+
+        <div class="content">
+
+            <h1>RD-Agent 学习 (二): 核心架构：双循环的 R&D 框架</h1>
+            
+                <p class="post-date">10 July 2025</p>
+            
+            
+            <p>在完成基础的环境搭建后，本篇我们来深入探讨 <code class="language-plaintext highlighter-rouge">RD-Agent</code> 的核心架构。</p>
+
+<h2 id="rd-双组件框架">R&amp;D 双组件框架</h2>
+
+<p><code class="language-plaintext highlighter-rouge">RD-Agent</code> 的设计哲学体现在其两个关键组件上：</p>
+<ul>
+  <li><strong>Research (R)</strong>: 这个组件负责探索和生成新的想法。它通过阅读论文、分析报告等方式提取关键信息，并基于现有知识提出新的假设。</li>
+  <li><strong>Development (D)</strong>: 这个组件负责将“R”组件提出的想法付诸实践，将其实现为可执行的代码（如特征、因子、模型等）。</li>
+</ul>
+
+<h2 id="持续学习的反馈闭环">持续学习的反馈闭环</h2>
+
+<p><code class="language-plaintext highlighter-rouge">RD-Agent</code> 最具创新性的一点是，它在 R 和 D 之间建立了一个持续的反馈循环。开发组件的执行结果会作为新的知识反馈给研究组件，从而让 Agent 能够像人类专家一样，从实践中学习、验证并迭代优化自己的想法和知识库。这是首个将科研自动化与真实世界验证联系起来的框架。</p>
+
+<hr />
+<p><a href="/blog/1420-rd-agent-part-1-setup.html"><strong>上一篇：项目概览与环境设置</strong></a> | <a href="/blog/1450-rd-agent-part-3-core-logic.html"><strong>下一篇：代码实现：Agent 如何自主学习与演进</strong></a></p>
+
+
+        </div>
+        <footer>&copy; 2026 Yizheng Jiao</footer>
+</body>
+</html>

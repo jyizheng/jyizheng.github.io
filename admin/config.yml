@@ -1,0 +1,38 @@
+# Sveltia CMS. Content lives in the private repo; sign in with a GitHub token
+# that has read/write access to it. Posts with "发布" off are not built.
+backend:
+  name: github
+  repo: jyizheng/site-src
+  branch: main
+
+media_folder: img/posts
+public_folder: /img/posts
+
+collections:
+  - name: posts
+    label: 博客
+    label_singular: 文章
+    folder: _posts
+    create: true
+    slug: "{{year}}-{{month}}-{{day}}-{{hour}}{{minute}}-{{slug}}"
+    summary: "{{title}}"
+    sortable_fields: [date, title]
+    view_filters:
+      - { label: 草稿, field: published, pattern: false }
+      - { label: 已发布, field: published, pattern: true }
+    fields:
+      - { label: 标题, name: title, widget: string }
+      - { label: 日期, name: date, widget: datetime, format: "YYYY-MM-DD HH:mm:ss ZZ" }
+      - { label: 发布, name: published, widget: boolean, default: false }
+      - { label: 语言, name: lang, widget: select, options: [zh, en], default: zh }
+      - { label: 分类, name: category, widget: string, required: false }
+      - label: 系列
+        name: series
+        widget: select
+        required: false
+        hint: 同一系列的已发布文章会自动出现在文章顶部的系列目录里。新系列先加到 _data/series.yml 和这里。
+        options:
+          - { label: SGLang Understanding Series, value: sglang-understanding }
+      - { label: 数学公式, name: math, widget: boolean, default: false, required: false, hint: "打开后文章里的 $$...$$ 会渲染成公式（行内和单独一行都用两个美元符号）。" }
+      - { label: 作者, name: author, widget: hidden, default: jyizheng }
+      - { label: 正文, name: body, widget: markdown }

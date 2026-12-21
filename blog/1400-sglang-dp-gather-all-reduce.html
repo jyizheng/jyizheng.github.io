@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html>
+    <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+  <link type="application/atom+xml" rel="alternate" href="https://jyizheng.github.io/feed.xml" title="Yizheng Jiao" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.1/css/all.min.css" integrity="sha512-+4zCK9k+qNFUR5X+cKL9EIR+ZOhtIloNl9GIKS57V1MyNsYpYcUrUeQc9vNfzsWfV28IaLL3i96P9sdNyeRssA==" crossorigin="anonymous" />
+  <link type="application/atom+xml" rel="alternate" href="https://jyizheng.github.io/feed.xml" title="Jekyll releases posts" />
+  <link rel="preload" href="https://jyizheng.github.io/css/style.css?v=1797811372" as="style">
+  <link rel="stylesheet" href="https://jyizheng.github.io/css/style.css?v=1797811372">
+  <link rel="icon" type="image/x-icon" href="https://jyizheng.github.io/img/atlas.png">
+  <!-- Begin Jekyll SEO tag v2.9.1 -->
+<title>Why SGLang’s dp_gather Uses All-Reduce to Implement All-Gather | Yizheng Jiao</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Why SGLang’s dp_gather Uses All-Reduce to Implement All-Gather" />
+<meta name="author" content="jyizheng" />
+<meta property="og:locale" content="en" />
+<meta name="description" content="If you have read through SGLang’s DP Attention code (python/sglang/srt/layers/dp_attention.py), you have probably done a double take at _dp_gather." />
+<meta name="twitter:description" property="og:description" content="If you have read through SGLang’s DP Attention code (python/sglang/srt/layers/dp_attention.py), you have probably done a double take at _dp_gather." />
+<link rel="canonical" href="https://jyizheng.github.io/blog/1400-sglang-dp-gather-all-reduce.html" />
+<meta property="og:url" content="https://jyizheng.github.io/blog/1400-sglang-dp-gather-all-reduce.html" />
+<meta property="og:site_name" content="Yizheng Jiao" />
+<meta property="og:image" content="https://jyizheng.github.io/img/preview.png" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2026-12-20T22:00:00+00:00" />
+<meta property="article:modified_time" content="2026-12-20T22:00:00+00:00" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://jyizheng.github.io/img/preview.png" />
+<meta name="twitter:title" content="Why SGLang’s dp_gather Uses All-Reduce to Implement All-Gather" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"jyizheng"},"dateModified":"2026-12-20T22:00:00+00:00","datePublished":"2026-12-20T22:00:00+00:00","description":"If you have read through SGLang’s DP Attention code (python/sglang/srt/layers/dp_attention.py), you have probably done a double take at _dp_gather.","headline":"Why SGLang’s dp_gather Uses All-Reduce to Implement All-Gather","image":"https://jyizheng.github.io/img/preview.png","mainEntityOfPage":{"@type":"WebPage","@id":"https://jyizheng.github.io/blog/1400-sglang-dp-gather-all-reduce.html"},"url":"https://jyizheng.github.io/blog/1400-sglang-dp-gather-all-reduce.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+  <script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] } };</script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+  <title>Why SGLang's dp_gather Uses All-Reduce to Implement All-GatherYizheng Jiao</title>
+</head><body>
+        <div class="topbar">
+    <a class="brand" href="/">Yizheng Jiao's Homepage</a>
+    <nav>
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="https://github.com/jyizheng">GitHub</a>
+    </nav>
+</div>
+
+        <div class="content">
+
+            <h1>Why SGLang's dp_gather Uses All-Reduce to Implement All-Gather</h1>
+            
+                <p class="post-date">20 December 2026</p>
+            
+            <nav class="series-box">
+    <p class="series-title">SGLang Understanding Series</p>
+    <ol>
+        <li><strong>Why SGLang's dp_gather Uses All-Reduce to Implement All-Gather</strong></li>
+    </ol>
+</nav>
+            <p>If you have read through SGLang’s DP Attention code (<code class="language-plaintext highlighter-rouge">python/sglang/srt/layers/dp_attention.py</code>), you have probably done a double take at <code class="language-plaintext highlighter-rouge">_dp_gather</code>.</p>
+
+<p>Semantically, it is a textbook <strong><code class="language-plaintext highlighter-rouge">All-Gather</code></strong>: after Attention finishes on each Data Parallel (DP) group, we need to stitch every group’s local tokens into a single global tensor before entering MLP or MoE. Yet under the hood, SGLang splits <code class="language-plaintext highlighter-rouge">_dp_gather</code> into two completely different collective paths:</p>
+
+<ol>
+  <li>One calls <code class="language-plaintext highlighter-rouge">all_gather</code>.</li>
+  <li>The other <strong>zero-fills a buffer, copies its local slice into an offset, and calls <code class="language-plaintext highlighter-rouge">all_reduce</code></strong>.</li>
+</ol>
+
+<p>At first glance, this looks backwards. <code class="language-plaintext highlighter-rouge">All-Reduce</code> runs two phases (Reduce-Scatter + All-Gather), moves <strong>2x</strong> the traffic of <code class="language-plaintext highlighter-rouge">All-Gather</code> for the same payload size, and requires an extra <code class="language-plaintext highlighter-rouge">zero_()</code> pass over memory.</p>
+
+<p>Run the numbers, though, and it turns out to be a classic systems trade-off: <strong>when sequence lengths are heavily skewed across DP ranks, “zero-buffer + <code class="language-plaintext highlighter-rouge">All-Reduce</code>” saves activation memory, eliminates wasted MLP/MoE compute, and actually sends <em>fewer</em> bytes over the wire than <code class="language-plaintext highlighter-rouge">All-Gather</code>.</strong></p>
+
+<hr />
+
+<h2 id="1-context-where-dp_gather-fits-in-dp-attention">1. Context: Where <code class="language-plaintext highlighter-rouge">dp_gather</code> Fits in DP Attention</h2>
+
+<p>On models with Multi-Head Latent Attention (MLA) like DeepSeek-V2/V3, running pure Tensor Parallelism (e.g., <code class="language-plaintext highlighter-rouge">TP=8</code>) replicates the compressed KV latent vector across every GPU—effectively storing <strong>8 identical copies of the KV cache</strong>.</p>
+
+<p>SGLang’s <strong>DP Attention</strong> solves this by decoupling Attention parallelism from MLP/MoE parallelism:</p>
+
+<ul>
+  <li><strong>Attention (split by request across DP groups):</strong> Different DP groups handle disjoint requests, maintaining independent KV caches with zero cross-DP communication. Each group’s flattened hidden states have shape <code class="language-plaintext highlighter-rouge">[T_local, H]</code>.</li>
+  <li><strong>MLP / MoE (global TP or EP):</strong> All GPUs participate together, requiring the concatenated global tokens <code class="language-plaintext highlighter-rouge">[T_global, H]</code> (or feeding into EP routing).</li>
+</ul>
+
+<p><img src="/img/posts/dp-gather-pipeline.svg" alt="DP Attention: each DP group runs attention on its own tokens, then dp_gather builds one global tensor for MLP/MoE" /></p>
+
+<p><em>Figure 1. Where <code class="language-plaintext highlighter-rouge">dp_gather</code> sits. Four DP groups hold 6, 1, 1 and 2 tokens; the same example is used in Figures 2 and 3.</em></p>
+
+<p>Moving from <code class="language-plaintext highlighter-rouge">[T_local, H]</code> to <code class="language-plaintext highlighter-rouge">[T_global, H]</code> is handled by <code class="language-plaintext highlighter-rouge">_dp_gather</code>:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">def</span> <span class="nf">_dp_gather</span><span class="p">(</span>
+    <span class="n">global_tokens</span><span class="p">:</span> <span class="n">torch</span><span class="p">.</span><span class="n">Tensor</span><span class="p">,</span>
+    <span class="n">local_tokens</span><span class="p">:</span> <span class="n">torch</span><span class="p">.</span><span class="n">Tensor</span><span class="p">,</span>
+    <span class="n">forward_batch</span><span class="p">:</span> <span class="n">ForwardBatch</span><span class="p">,</span>
+    <span class="n">is_partial</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+<span class="p">):</span>
+    <span class="k">if</span> <span class="n">forward_batch</span><span class="p">.</span><span class="n">dp_padding_mode</span><span class="p">.</span><span class="n">is_max_len</span><span class="p">():</span>
+        <span class="n">_dp_gather_via_all_gather</span><span class="p">(</span>
+            <span class="n">global_tokens</span><span class="p">,</span> <span class="n">local_tokens</span><span class="p">,</span> <span class="n">forward_batch</span><span class="p">,</span> <span class="n">is_partial</span>
+        <span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">_dp_gather_via_all_reduce</span><span class="p">(</span>
+            <span class="n">global_tokens</span><span class="p">,</span> <span class="n">local_tokens</span><span class="p">,</span> <span class="n">forward_batch</span><span class="p">,</span> <span class="n">is_partial</span>
+        <span class="p">)</span>
+</code></pre></div></div>
+
+<p>Two public wrappers sit on top of it:</p>
+
+<ul>
+  <li><strong><code class="language-plaintext highlighter-rouge">dp_gather_partial</code> (<code class="language-plaintext highlighter-rouge">is_partial=True</code>):</strong> Used when each DP group also runs intra-group Attention TP (<code class="language-plaintext highlighter-rouge">attn_tp &gt; 1</code>) with deferred reduction on <code class="language-plaintext highlighter-rouge">o_proj</code> (<code class="language-plaintext highlighter-rouge">reduce_results=False</code>). Each rank holds a <strong>partial sum</strong> that must be summed within its DP group <em>and</em> gathered across DP groups.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">dp_gather_replicate</code> (<code class="language-plaintext highlighter-rouge">is_partial=False</code>):</strong> Used when ranks inside a DP group already hold identical replicated activations, so we only need cross-DP concatenation.</li>
+</ul>
+
+<p>Here is how the two <code class="language-plaintext highlighter-rouge">DpPaddingMode</code> paths work.</p>
+
+<hr />
+
+<h2 id="2-path-a-max_len-mode-_dp_gather_via_all_gather">2. Path A: <code class="language-plaintext highlighter-rouge">MAX_LEN</code> Mode (<code class="language-plaintext highlighter-rouge">_dp_gather_via_all_gather</code>)</h2>
+
+<p>NCCL’s native <code class="language-plaintext highlighter-rouge">ncclAllGather</code> requires every rank to contribute the exact same number of elements. <code class="language-plaintext highlighter-rouge">MAX_LEN</code> mode satisfies this directly:</p>
+
+<ol>
+  <li>Find the maximum local token count across all DP groups: \(L_{\max} = \max_i L_i\).</li>
+  <li>Pad every DP group’s <code class="language-plaintext highlighter-rouge">local_tokens</code> up to \(L_{\max}\).</li>
+  <li>Allocate/slice <code class="language-plaintext highlighter-rouge">global_tokens</code> to size \(P \times L_{\max}\) (where \(P\) is the number of DP groups) and run native <strong><code class="language-plaintext highlighter-rouge">all_gather</code></strong>.</li>
+  <li>If <code class="language-plaintext highlighter-rouge">is_partial=True</code>, reduce the <code class="language-plaintext highlighter-rouge">attn_tp</code> partial sums inside each DP group first (e.g., via <code class="language-plaintext highlighter-rouge">reduce_scatter</code> / intra-group reduction) before completing the cross-group gather.</li>
+</ol>
+
+<p><img src="/img/posts/dp-gather-max-len.svg" alt="MAX_LEN mode: every DP group pads to the longest group, then all_gather concatenates the padded blocks" /></p>
+
+<p><em>Figure 2. <code class="language-plaintext highlighter-rouge">MAX_LEN</code> with the 6/1/1/2 example. The global buffer has 24 rows, and 14 of them are padding.</em></p>
+
+<p><strong>When it shines:</strong></p>
+<ul>
+  <li><strong>Optimal wire traffic for balanced batches:</strong> Half the communication volume of an equal-sized <code class="language-plaintext highlighter-rouge">All-Reduce</code>, with no buffer zeroing overhead.</li>
+  <li><strong>CUDA Graph friendly:</strong> Decode batches tend to have similar lengths across DP groups, and CUDA Graph replay requires fixed tensor shapes and static buffer addresses—making <code class="language-plaintext highlighter-rouge">MAX_LEN</code> a natural fit.</li>
+</ul>
+
+<p><strong>The catch:</strong>
+As soon as token counts diverge across DP groups, every short rank pads up to the longest rank, filling the global buffer with dead zeros.</p>
+
+<hr />
+
+<h2 id="3-path-b-sum_len-mode-_dp_gather_via_all_reduce">3. Path B: <code class="language-plaintext highlighter-rouge">SUM_LEN</code> Mode (<code class="language-plaintext highlighter-rouge">_dp_gather_via_all_reduce</code>)</h2>
+
+<p>When sequence lengths are lopsided (typical during Prefill or chunked-prefill mixed batches), SGLang switches to <code class="language-plaintext highlighter-rouge">SUM_LEN</code> mode and simulates a variable-length <code class="language-plaintext highlighter-rouge">All-Gather</code> using <strong><code class="language-plaintext highlighter-rouge">All-Reduce(SUM)</code></strong>:</p>
+
+<ol>
+  <li>Size <code class="language-plaintext highlighter-rouge">global_tokens</code> to the exact sum of real tokens across all DP groups: \(S = \sum_{i=0}^{P-1} L_i\).</li>
+  <li>Zero-fill the entire <code class="language-plaintext highlighter-rouge">global_tokens</code> buffer (<code class="language-plaintext highlighter-rouge">zero_()</code>).</li>
+  <li>Each DP group copies its <code class="language-plaintext highlighter-rouge">local_tokens</code> into its prefix-sum offset slice <code class="language-plaintext highlighter-rouge">[start_i : end_i]</code>, leaving all other slices as <code class="language-plaintext highlighter-rouge">0</code>:
+    <ul>
+      <li><strong>If <code class="language-plaintext highlighter-rouge">is_partial=True</code>:</strong> Every <code class="language-plaintext highlighter-rouge">attn_tp</code> rank inside the DP group writes its own partial sum into the <strong>same</strong> <code class="language-plaintext highlighter-rouge">[start_i : end_i]</code> slice.</li>
+      <li><strong>If <code class="language-plaintext highlighter-rouge">is_partial=False</code>:</strong> Only <strong>one</strong> rank per DP group writes into <code class="language-plaintext highlighter-rouge">[start_i : end_i]</code>; the other ranks leave zeros so replicated values are not double-counted.</li>
+    </ul>
+  </li>
+  <li>Run a single global <strong><code class="language-plaintext highlighter-rouge">all_reduce(SUM)</code></strong> over <code class="language-plaintext highlighter-rouge">global_tokens</code>.</li>
+</ol>
+
+<p><img src="/img/posts/dp-gather-sum-len.svg" alt="SUM_LEN mode: each DP group writes its tokens into its own slice of a zeroed buffer, then all_reduce sums the buffers into one packed result" /></p>
+
+<p><em>Figure 3. <code class="language-plaintext highlighter-rouge">SUM_LEN</code> with the same example. Each row is the buffer one DP group contributes; the sum is a packed 10-row buffer with no padding.</em></p>
+
+<p>Because \(x + 0 = x\), every GPU finishes with a tightly packed, zero-padding concatenation of all tokens. Even better: when <code class="language-plaintext highlighter-rouge">is_partial=True</code>, <strong>intra-group partial-sum reduction and cross-DP variable-length gathering collapse into one collective.</strong></p>
+
+<hr />
+
+<h2 id="4-doing-the-math-why-path-b-wins-on-skewed-batches">4. Doing the Math: Why Path B Wins on Skewed Batches</h2>
+
+<p>Yes, <code class="language-plaintext highlighter-rouge">All-Reduce</code> carries a 2x traffic factor over <code class="language-plaintext highlighter-rouge">All-Gather</code>—<em>for the same buffer size</em>. Under <code class="language-plaintext highlighter-rouge">MAX_LEN</code> vs. <code class="language-plaintext highlighter-rouge">SUM_LEN</code>, the buffers are not the same size.</p>
+
+<h3 id="the-exact-communication-break-even-point">The Exact Communication Break-Even Point</h3>
+
+<p>Let \(P\) be the number of DP groups, \(L_{\max}\) the longest group’s token count, and \(S = \sum_{i=0}^{P-1} L_i\) the total real tokens. Under standard Ring collectives, per-GPU communication volume is:</p>
+
+<ul>
+  <li>
+    <p><strong>Path A (<code class="language-plaintext highlighter-rouge">MAX_LEN</code> + <code class="language-plaintext highlighter-rouge">All-Gather</code>)</strong>, total buffer \(P \cdot L_{\max}\):</p>
+
+\[\text{Traffic}_A = \frac{P - 1}{P} \cdot (P \cdot L_{\max}) = (P - 1) L_{\max}\]
+  </li>
+  <li>
+    <p><strong>Path B (<code class="language-plaintext highlighter-rouge">SUM_LEN</code> + <code class="language-plaintext highlighter-rouge">All-Reduce</code>)</strong>, total buffer \(S\):</p>
+
+\[\text{Traffic}_B = 2 \cdot \frac{P - 1}{P} \cdot S\]
+  </li>
+</ul>
+
+<p>Comparing the two gives a surprisingly clean threshold:</p>
+
+\[\text{Traffic}_B &lt; \text{Traffic}_A \iff \frac{S}{P} &lt; \frac{1}{2} L_{\max}\]
+
+<p><strong>Whenever the average token count across DP groups drops below half of the longest group, <code class="language-plaintext highlighter-rouge">All-Reduce</code> moves less data over the network than <code class="language-plaintext highlighter-rouge">All-Gather</code>.</strong></p>
+
+<p><img src="/img/posts/dp-gather-break-even.svg" alt="Line chart: Path A traffic stays constant while Path B traffic grows with the ratio of the average group to the longest group; the two cross at 0.5" /></p>
+
+<p><em>Figure 4. Per-GPU traffic of both paths against how balanced the DP groups are. Left of 0.5, <code class="language-plaintext highlighter-rouge">All-Reduce</code> sends less.</em></p>
+
+<h3 id="a-concrete-8-gpu-example">A Concrete 8-GPU Example</h3>
+
+<p>Consider an 8-GPU node (\(P = 8\)) where DP 0 is processing a <strong>4,096-token Prefill</strong> while the other 7 DP ranks are each running a <strong>1-token Decode</strong> (\(L_{\max} = 4096\), \(S = 4103\)):</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="text-align: left">Metric</th>
+      <th style="text-align: left">Path A (<code class="language-plaintext highlighter-rouge">MAX_LEN</code> + <code class="language-plaintext highlighter-rouge">All-Gather</code>)</th>
+      <th style="text-align: left">Path B (<code class="language-plaintext highlighter-rouge">SUM_LEN</code> + <code class="language-plaintext highlighter-rouge">All-Reduce</code>)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="text-align: left"><strong>Global buffer rows</strong></td>
+      <td style="text-align: left"><code class="language-plaintext highlighter-rouge">32,768</code> (87.5% padding)</td>
+      <td style="text-align: left"><strong><code class="language-plaintext highlighter-rouge">4,103</code></strong> (0% padding)</td>
+    </tr>
+    <tr>
+      <td style="text-align: left"><strong>Per-GPU comm volume</strong></td>
+      <td style="text-align: left"><code class="language-plaintext highlighter-rouge">28,672</code> rows</td>
+      <td style="text-align: left"><strong><code class="language-plaintext highlighter-rouge">7,180</code> rows (4x smaller)</strong></td>
+    </tr>
+    <tr>
+      <td style="text-align: left"><strong>MLP / MoE compute</strong></td>
+      <td style="text-align: left">8x wasted FLOPs (or extra unpad/repad copies)</td>
+      <td style="text-align: left"><strong>100% useful compute</strong></td>
+    </tr>
+    <tr>
+      <td style="text-align: left"><strong>Peak activation memory</strong></td>
+      <td style="text-align: left">8x blowup (high OOM risk on long context)</td>
+      <td style="text-align: left"><strong>Linear in real tokens</strong></td>
+    </tr>
+    <tr>
+      <td style="text-align: left"><strong>MoE routing impact</strong></td>
+      <td style="text-align: left">Zero-padded tokens routed to experts, skewing load</td>
+      <td style="text-align: left"><strong>Zero dummy-token noise</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+<p><img src="/img/posts/dp-gather-example.svg" alt="Bar chart: Path A needs 32,768 buffer rows and 28,672 rows of traffic per GPU; Path B needs 4,103 and 7,180" /></p>
+
+<p><em>Figure 5. The first two rows of the table, drawn to scale.</em></p>
+
+<p>And network traffic is only half the story. The <strong>downstream benefits</strong> after the collective are often the real reason Path B matters:</p>
+
+<ul>
+  <li><strong>Prevents OOM spikes:</strong> On 8- or 16-GPU clusters, a single long-context Prefill under <code class="language-plaintext highlighter-rouge">MAX_LEN</code> inflates <code class="language-plaintext highlighter-rouge">global_dp_buffer</code> and every intermediate MLP activation by 8x–16x.</li>
+  <li><strong>Protects MLP throughput and MoE load balance:</strong> Feeding 87.5% all-zero padding directly into MLP/MoE burns GEMM FLOPs and causes the MoE router to dump identical zero vectors onto a few unlucky experts. Manually stripping padding before MLP and re-padding afterward adds two extra HBM round-trips and kernels. Path B hands downstream layers a compact tensor directly.</li>
+  <li><strong>Fuses <code class="language-plaintext highlighter-rouge">is_partial</code> for free:</strong> When <code class="language-plaintext highlighter-rouge">attn_tp &gt; 1</code>, Path B avoids a separate intra-group reduction step.</li>
+</ul>
+
+<p><em>(Note: At \(P = 2\), the average \(\frac{S}{2}\) is always \(\ge \frac{1}{2} L_{\max}\), so Path B never beats Path A on raw network bytes—though it still wins on activation memory and MLP/MoE compute. At production scales of \(P \ge 8\), Path B wins on all three.)</em></p>
+
+<hr />
+
+<h2 id="5-waitdoesnt-pytorchs-distall_gather-support-variable-lengths">5. Wait—Doesn’t PyTorch’s <code class="language-plaintext highlighter-rouge">dist.all_gather</code> Support Variable Lengths?</h2>
+
+<p>This is the most common follow-up question from engineers familiar with <code class="language-plaintext highlighter-rouge">torch.distributed</code>: if we don’t want padding, why not just call variable-length <code class="language-plaintext highlighter-rouge">dist.all_gather(tensor_list, x)</code> instead of zero-filling a buffer for <code class="language-plaintext highlighter-rouge">all_reduce</code>?</p>
+
+<p>The answer lies in the gap between PyTorch’s API and NCCL’s C interface:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="text-align: left">API Call</th>
+      <th style="text-align: left">Variable Length?</th>
+      <th style="text-align: left">Underlying NCCL Execution</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="text-align: left"><code class="language-plaintext highlighter-rouge">dist.all_gather_into_tensor</code></td>
+      <td style="text-align: left">No (strictly equal)</td>
+      <td style="text-align: left">Native <code class="language-plaintext highlighter-rouge">ncclAllGather</code></td>
+    </tr>
+    <tr>
+      <td style="text-align: left"><code class="language-plaintext highlighter-rouge">dist.all_gather(tensor_list, x)</code></td>
+      <td style="text-align: left">Yes</td>
+      <td style="text-align: left">Falls back to grouped <code class="language-plaintext highlighter-rouge">ncclBroadcast</code> or P2P <code class="language-plaintext highlighter-rouge">ncclSend</code>/<code class="language-plaintext highlighter-rouge">ncclRecv</code></td>
+    </tr>
+    <tr>
+      <td style="text-align: left">Zero buffer + <code class="language-plaintext highlighter-rouge">dist.all_reduce</code></td>
+      <td style="text-align: left">Yes</td>
+      <td style="text-align: left">Native <code class="language-plaintext highlighter-rouge">ncclAllReduce</code> (Ring / Tree / NVLS)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Three practical reasons tip the scale toward <code class="language-plaintext highlighter-rouge">all_reduce</code>:</p>
+
+<ol>
+  <li><strong>No native <code class="language-plaintext highlighter-rouge">AllGatherV</code> in NCCL’s public API:</strong> <code class="language-plaintext highlighter-rouge">ncclAllGather</code> takes a single scalar <code class="language-plaintext highlighter-rouge">sendcount</code>. When <code class="language-plaintext highlighter-rouge">tensor_list</code> has uneven shapes, <code class="language-plaintext highlighter-rouge">ProcessGroupNCCL</code> falls back to issuing grouped multi-root <code class="language-plaintext highlighter-rouge">ncclBroadcast</code> or point-to-point <code class="language-plaintext highlighter-rouge">ncclSend</code>/<code class="language-plaintext highlighter-rouge">ncclRecv</code> calls inside <code class="language-plaintext highlighter-rouge">ncclGroupStart</code>/<code class="language-plaintext highlighter-rouge">End</code>.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">ncclAllReduce</code> is NCCL’s crown jewel:</strong> It gets first-class support for Ring, Tree, and <strong>NVSwitch hardware multicast-reduction (NVLS)</strong>—and operates in-place on SGLang’s pre-allocated, contiguous <code class="language-plaintext highlighter-rouge">get_global_dp_buffer()</code> without discrete <code class="language-plaintext highlighter-rouge">tensor_list</code> fragmentation or copy overhead.</li>
+  <li><strong>Concatenation vs. reduction:</strong> Even with a variable-length <code class="language-plaintext highlighter-rouge">All-Gather</code>, you can only concatenate; you cannot sum. <code class="language-plaintext highlighter-rouge">All-Reduce</code> natively merges the <code class="language-plaintext highlighter-rouge">attn_tp</code> partial sums (<code class="language-plaintext highlighter-rouge">is_partial=True</code>) in the exact same collective.</li>
+</ol>
+
+<hr />
+
+<h2 id="6-summary-choosing-between-the-two-modes">6. Summary: Choosing Between the Two Modes</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th style="text-align: left">Dimension</th>
+      <th style="text-align: left"><code class="language-plaintext highlighter-rouge">MAX_LEN</code> (<code class="language-plaintext highlighter-rouge">All-Gather</code>)</th>
+      <th style="text-align: left"><code class="language-plaintext highlighter-rouge">SUM_LEN</code> (Zero Buffer + <code class="language-plaintext highlighter-rouge">All-Reduce</code>)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="text-align: left"><strong>Best regime</strong></td>
+      <td style="text-align: left">Balanced DP token counts / fixed shapes</td>
+      <td style="text-align: left">Heavily skewed DP token counts</td>
+    </tr>
+    <tr>
+      <td style="text-align: left"><strong>Wire traffic wins when</strong></td>
+      <td style="text-align: left">\(\text{Avg}(L_i) \ge \frac{1}{2} L_{\max}\)</td>
+      <td style="text-align: left">\(\text{Avg}(L_i) &lt; \frac{1}{2} L_{\max}\)</td>
+    </tr>
+    <tr>
+      <td style="text-align: left"><strong>Overhead</strong></td>
+      <td style="text-align: left">Padding waste (wire, HBM, MLP/MoE FLOPs)</td>
+      <td style="text-align: left"><code class="language-plaintext highlighter-rouge">zero_()</code> memory write + 2x collective factor</td>
+    </tr>
+    <tr>
+      <td style="text-align: left"><strong>Typical workload</strong></td>
+      <td style="text-align: left">Pure Decode, CUDA Graph replay</td>
+      <td style="text-align: left">Prefill, mixed batches, idle DP ranks</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>SGLang’s <code class="language-plaintext highlighter-rouge">dp_gather</code> is a great reminder of a core systems principle: <strong>don’t get boxed in by the name of a collective primitive.</strong></p>
+
+<p>When your communication library optimizes equal-size collectives and <code class="language-plaintext highlighter-rouge">All-Reduce</code> to the metal, a static workspace buffer plus \(x + 0 = x\) lets you turn <code class="language-plaintext highlighter-rouge">All-Reduce</code> into a fused, unpadded variable-length gather-and-reduce—often faster than the collective whose name sits on the function signature.</p>
+
+        </div>
+        <footer>&copy; 2026 Yizheng Jiao</footer>
+</body>
+</html>

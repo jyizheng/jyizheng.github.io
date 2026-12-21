@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PDF 批注</title>
+<style>
+  html, body { margin: 0; height: 100%; font-family: -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; color: #202124; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #dadce0; background: #f8f9fa; flex-wrap: wrap; }
+  header .title { font-weight: 600; margin-right: 6px; }
+  header .name { max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3c4043; }
+  header .status { color: #5f6368; font-size: 13px; margin-left: auto; }
+  header .status.err { color: #c5221f; }
+  button { font: inherit; padding: 4px 12px; border: 1px solid #dadce0; border-radius: 6px; background: #fff; cursor: pointer; }
+  button:hover:not(:disabled) { background: #f1f3f4; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+  button.primary:hover:not(:disabled) { background: #1765cc; }
+  #main { flex: 1; display: flex; min-height: 0; }
+  #side { width: 230px; border-right: 1px solid #dadce0; overflow: auto; padding: 8px; box-sizing: border-box; }
+  #side h3 { font-size: 12px; color: #5f6368; margin: 10px 4px 4px; font-weight: 600; }
+  #side .folder { margin: 0 4px 8px; color: #3c4043; }
+  #side .folder button { margin-top: 6px; width: 100%; }
+  #side a { display: block; padding: 5px 6px; border-radius: 4px; color: #202124; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  #side a:hover { background: #f1f3f4; }
+  #side a.active { background: #e8f0fe; color: #1967d2; }
+  #side .empty { color: #80868b; padding: 4px 6px; }
+  #viewer { flex: 1; border: 0; min-width: 0; }
+  #login { margin: auto; text-align: center; max-width: 420px; line-height: 1.6; }
+  #login p { color: #5f6368; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <span class="title">PDF 批注</span>
+  <button id="btnOpen" disabled>打开</button>
+  <button id="btnUpload" disabled title="从电脑上传 PDF 到 Drive（也可以直接把 PDF 拖进页面）">上传</button>
+  <input id="fileInput" type="file" accept="application/pdf,.pdf" class="hidden">
+  <button id="btnSave" class="primary" disabled title="保存到 Google Drive（⌘/Ctrl+S）">保存</button>
+  <span class="name" id="docName"></span>
+  <button id="btnRename" disabled title="在 Google Drive 里重命名这个 PDF">重命名</button>
+  <span class="status" id="status"></span>
+  <a href="../images/" style="color:#1a73e8;font-size:13px">图片 →</a>
+  <button id="btnLogout" class="hidden">退出</button>
+</header>
+
+<div id="login" class="">
+  <h2>PDF 批注</h2>
+  <p>文件存放在你的 Google Drive 里。页面只能访问你在这里选过或上传过的文件。</p>
+  <button id="btnLogin" class="primary" disabled>用 Google 登录</button>
+</div>
+
+<div id="main" class="hidden">
+  <div id="side">
+    <h3>文件夹</h3>
+    <div class="folder" id="folderBox"></div>
+    <h3>最近打开</h3>
+    <div id="recent"></div>
+  </div>
+  <iframe id="viewer" title="PDF viewer"></iframe>
+</div>
+
+<script>
+const CFG = {
+  clientId: "1009072026160-t34upqn5nfcn5bajct0gaccd1g1lvlua.apps.googleusercontent.com",
+  apiKey: "AIzaSyCQ2FAbREmZqenrLsJZUE1l5AOpvBhxxdM",
+  appId: "1009072026160",
+  folderName: "Papers",
+  scope: "https://www.googleapis.com/auth/drive.file",
+};
+const DRIVE = "https://www.googleapis.com/drive/v3/files";
+const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+
+const $ = (id) => document.getElementById(id);
+const viewer = $("viewer");
+let tokenClient = null, token = null, tokenExp = 0;
+let pickerLoaded = false;
+// The Drive file shown in the viewer: {id, name, rev, fingerprint}.
+// rev = headRevisionId, which changes only when the file content changes
+// (version also bumps on views, thumbnails, indexing).
+let current = null;
+let saving = false;
+
+// ---------- status ----------
+function setStatus(text, isErr = false) {
+  const el = $("status");
+  el.textContent = text;
+  el.classList.toggle("err", isErr);
+}
+function fail(e) {
+  console.error(e);
+  setStatus(String(e.message || e), true);
+}
+
+// ---------- PDF.js viewer (same-origin iframe) ----------
+document.addEventListener("webviewerloaded", (e) => {
+  const w = e.detail.source;
+  const opts = w.PDFViewerApplicationOptions;
+  opts.set("defaultUrl", "");
+  opts.set("enableComment", true);
+  opts.set("enableScripting", false);
+});
+const viewerLoaded = new Promise((resolve) => viewer.addEventListener("load", resolve, { once: true }));
+viewer.src = "pdfjs/web/viewer.html";
+const app = () => viewer.contentWindow.PDFViewerApplication;
+async function viewerReady() {
+  await viewerLoaded;
+  await app().initializedPromise;
+}
+viewerReady().then(() => {
+  const doc = viewer.contentDocument;
+  // Opening local files or downloading from inside the viewer would bypass Drive; hide those.
+  // viewer.html has a CSP that blocks <style>; CSSOM writes are allowed.
+  for (const id of ["secondaryOpenFile", "openFile"]) {
+    const el = doc.getElementById(id);
+    if (el) el.style.setProperty("display", "none", "important");
+  }
+  // Cmd/Ctrl+S saves to Drive instead of downloading.
+  viewer.contentWindow.addEventListener("keydown", (ev) => {
+    if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "s") {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      save();
+    }
+  }, true);
+  // Dropping a local PDF uploads it to Drive instead of PDF.js opening it locally.
+  hookDrop(viewer.contentWindow);
+  // PDF.js keeps a tool's settings panel open for as long as the tool is active.
+  // Fold it away once the user works on the page; clicking the active tool's
+  // button again reopens it instead of turning the tool off.
+  const panels = () => doc.querySelectorAll(".editorParamsToolbar");
+  doc.getElementById("viewerContainer").addEventListener("pointerdown", () => {
+    for (const el of panels()) el.classList.add("hidden");
+  }, true);
+  doc.getElementById("editorModeButtons").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button[aria-controls]");
+    if (!btn || !btn.classList.contains("toggled")) return;
+    const panel = doc.getElementById(btn.getAttribute("aria-controls"));
+    if (!panel || !panel.classList.contains("hidden")) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    panel.classList.remove("hidden");
+  }, true);
+});
+function isDirty() {
+  const a = viewer.contentWindow && viewer.contentWindow.PDFViewerApplication;
+  return !!(a && a.pdfDocument && a._annotationStorageModified);
+}
+// An ink stroke (and other in-progress edits) is only written to the annotation
+// storage when the editor mode is left. Leave the mode and re-enter it so the
+// user stays in the same tool.
+function editorMode() {
+  const a = viewer.contentWindow && viewer.contentWindow.PDFViewerApplication;
+  return a && a.pdfDocument && a.pdfViewer ? a.pdfViewer.annotationEditorMode : -1;
+}
+function switchMode(a, mode) {
+  return new Promise((resolve) => {
+    const done = () => { a.eventBus.off("annotationeditormodechanged", done); clearTimeout(timer); resolve(); };
+    const timer = setTimeout(done, 1000);
+    a.eventBus.on("annotationeditormodechanged", done);
+    a.eventBus.dispatch("switchannotationeditormode", { source: window, mode });
+  });
+}
+async function commitPending() {
+  const mode = editorMode();
+  if (mode <= 0) return;  // -1 disabled, 0 none
+  const a = app();
+  const doc = viewer.contentDocument;
+  const panelOpen = [...doc.querySelectorAll(".editorParamsToolbar")].some((el) => !el.classList.contains("hidden"));
+  await switchMode(a, 0);
+  await switchMode(a, mode);
+  // Re-entering the mode reopens the tool's panel; keep it folded if it was.
+  if (!panelOpen) for (const el of doc.querySelectorAll(".editorParamsToolbar")) el.classList.add("hidden");
+}
+// Returns true when it is fine to leave the current document.
+async function ensureSavedBeforeLeaving() {
+  await commitPending();
+  if (!isDirty()) return true;
+  if (!confirm("当前文件有还没保存的批注。\n\n确定：先保存到 Drive 再继续\n取消：留在当前文件")) return false;
+  return await save();
+}
+
+// ---------- Google auth ----------
+function restoreToken() {
+  try {
+    const t = JSON.parse(sessionStorage.getItem("gtok") || "null");
+    if (t && t.exp > Date.now() + 60e3) { token = t.token; tokenExp = t.exp; }
+  } catch {}
+}
+function clearToken() {
+  token = null; tokenExp = 0;
+  sessionStorage.removeItem("gtok");
+}
+// Must be called synchronously inside a click handler so the popup is not blocked.
+function getToken() {
+  if (token && tokenExp > Date.now() + 60e3) return Promise.resolve(token);
+  return new Promise((resolve, reject) => {
+    tokenClient.callback = (r) => {
+      if (r.error) { reject(new Error("登录失败：" + r.error)); return; }
+      token = r.access_token;
+      tokenExp = Date.now() + r.expires_in * 1000;
+      sessionStorage.setItem("gtok", JSON.stringify({ token, exp: tokenExp }));
+      resolve(token);
+    };
+    tokenClient.error_callback = (e) => reject(new Error("登录窗口被关闭或被拦截（" + (e.type || "error") + "）"));
+    tokenClient.requestAccessToken({ prompt: "" });
+  });
+}
+async function drive(url, opts = {}) {
+  const t = await getToken();
+  const r = await fetch(url, { cache: "no-store", ...opts, headers: { ...(opts.headers || {}), Authorization: "Bearer " + t } });
+  if (r.status === 401) { clearToken(); throw new Error("登录已过期，请再点一次刚才的按钮"); }
+  if (!r.ok) throw new Error(`Google Drive 返回 ${r.status}：${(await r.text()).slice(0, 200)}`);
+  return r;
+}
+
+function initGoogle() {
+  if (!(window.google && google.accounts && google.accounts.oauth2)) return false;
+  tokenClient = google.accounts.oauth2.initTokenClient({ client_id: CFG.clientId, scope: CFG.scope, callback: () => {} });
+  $("btnLogin").disabled = false;
+  restoreToken();
+  if (token) showApp();
+  return true;
+}
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src; s.async = true; s.onload = resolve; s.onerror = () => reject(new Error("加载失败：" + src));
+    document.head.appendChild(s);
+  });
+}
+loadScript("https://accounts.google.com/gsi/client").then(initGoogle).catch(fail);
+loadScript("https://apis.google.com/js/api.js")
+  .then(() => gapi.load("picker", () => { pickerLoaded = true; refreshButtons(); }))
+  .catch(fail);
+
+$("btnLogin").onclick = () => {
+  getToken().then(showApp).catch(fail);
+};
+$("btnLogout").onclick = () => {
+  commitPending().then(() => {
+    if (isDirty() && !confirm("还有没保存的批注，退出后会丢失。确定退出？")) return;
+    if (token) google.accounts.oauth2.revoke(token, () => {});
+    clearToken();
+    location.reload();
+  });
+};
+
+function showApp() {
+  $("login").classList.add("hidden");
+  $("main").classList.remove("hidden");
+  $("btnLogout").classList.remove("hidden");
+  renderFolder();
+  renderRecent();
+  refreshButtons();
+  setStatus("已登录");
+}
+function refreshButtons() {
+  const loggedIn = !$("main").classList.contains("hidden");
+  $("btnOpen").disabled = !(loggedIn && pickerLoaded && getFolder());
+  $("btnUpload").disabled = !(loggedIn && getFolder()) || uploading;
+  $("btnSave").disabled = !(loggedIn && current && current.id) || saving;
+  $("btnRename").disabled = !(loggedIn && current && current.id) || saving;
+}
+
+// ---------- Papers folder ----------
+function getFolder() {
+  try { return JSON.parse(localStorage.getItem("pdfFolder") || "null"); } catch { return null; }
+}
+function setFolder(f) {
+  localStorage.setItem("pdfFolder", JSON.stringify(f));
+  renderFolder();
+  refreshButtons();
+}
+function renderFolder() {
+  const box = $("folderBox");
+  const f = getFolder();
+  box.innerHTML = "";
+  if (f) {
+    box.append("📁 " + f.name);
+    const b = document.createElement("button");
+    b.textContent = "换一个文件夹";
+    b.onclick = pickFolder;
+    box.append(b);
+    return;
+  }
+  box.append(`还没选文件夹。请选你 Drive 里的「${CFG.folderName}」，没有的话就新建一个。`);
+  const pick = document.createElement("button");
+  pick.textContent = `选择「${CFG.folderName}」文件夹`;
+  pick.onclick = pickFolder;
+  const create = document.createElement("button");
+  create.textContent = `新建「${CFG.folderName}」文件夹`;
+  create.onclick = createFolder;
+  box.append(pick, create);
+}
+function pickFolder() {
+  const tp = getToken();
+  tp.then((t) => {
+    const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+      .setIncludeFolders(true)
+      .setSelectFolderEnabled(true)
+      .setMimeTypes(FOLDER_MIME)
+      .setQuery(CFG.folderName);
+    buildPicker(t, [view], "选择存放 PDF 的文件夹", (doc) => setFolder({ id: doc.id, name: doc.name }));
+  }).catch(fail);
+}
+function createFolder() {
+  drive(DRIVE + "?fields=id,name", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: CFG.folderName, mimeType: FOLDER_MIME }),
+  }).then((r) => r.json()).then((f) => { setFolder(f); setStatus(`已在 Drive 根目录新建「${f.name}」`); }).catch(fail);
+}
+
+// ---------- Picker ----------
+function buildPicker(t, views, title, onPick) {
+  const b = new google.picker.PickerBuilder()
+    .setOAuthToken(t)
+    .setDeveloperKey(CFG.apiKey)
+    .setAppId(CFG.appId)
+    .setOrigin(location.origin)
+    .setLocale("zh-CN")
+    .setTitle(title)
+    .setCallback((data) => {
+      if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) onPick(data.docs[0]);
+    });
+  for (const v of views) b.addView(v);
+  b.build().setVisible(true);
+}
+$("btnOpen").onclick = () => {
+  const tp = getToken();
+  tp.then(async (t) => {
+    if (!(await ensureSavedBeforeLeaving())) return;
+    const f = getFolder();
+    const inFolder = new google.picker.DocsView(google.picker.ViewId.DOCS)
+      .setMimeTypes("application/pdf")
+      .setParent(f.id)
+      .setMode(google.picker.DocsViewMode.LIST)
+      .setLabel(f.name);
+    const upload = new google.picker.DocsUploadView().setParent(f.id).setLabel("上传到 " + f.name);
+    const all = new google.picker.DocsView(google.picker.ViewId.PDFS)
+      .setMode(google.picker.DocsViewMode.LIST)
+      .setLabel("整个 Drive");
+    buildPicker(t, [inFolder, upload, all], "打开 PDF", (doc) => openFile(doc.id, true));
+  }).catch(fail);
+};
+
+// ---------- open / save ----------
+async function openFile(id, skipConfirm = false) {
+  try {
+    await getToken();
+    if (!skipConfirm && !(await ensureSavedBeforeLeaving())) return;
+    setStatus("正在从 Drive 下载…");
+    const meta = await (await drive(`${DRIVE}/${id}?fields=id,name,headRevisionId,mimeType`)).json();
+    if (meta.mimeType !== "application/pdf") throw new Error(`「${meta.name}」不是 PDF`);
+    const data = new Uint8Array(await (await drive(`${DRIVE}/${id}?alt=media`)).arrayBuffer());
+    await showDoc(meta, data);
+    setStatus("已打开");
+  } catch (e) {
+    if (/404/.test(e.message)) {
+      removeRecent(id);
+      fail(new Error("打不开这个文件：可能已被删除，或需要从「打开」里重新选一次"));
+    } else {
+      fail(e);
+    }
+  }
+  refreshButtons();
+}
+
+// Show a PDF in the viewer. meta.id may be null while a new upload is still in flight.
+async function showDoc(meta, data) {
+  await viewerReady();
+  if (app().pdfDocument) app().pdfDocument.annotationStorage.resetModified();
+  await app().open({ data, filename: meta.name });
+  current = { id: meta.id, name: meta.name, rev: meta.headRevisionId, fingerprint: app().pdfDocument.fingerprints[0] };
+  $("docName").textContent = meta.name;
+  document.title = meta.name + " · PDF 批注";
+  if (meta.id) addRecent(meta.id, meta.name);
+  refreshButtons();
+}
+
+// ---------- upload ----------
+// Files up to 5 MB go in one multipart request; bigger ones use a resumable session.
+const MULTIPART_MAX = 5 * 1024 * 1024;
+function xhrSend(method, url, headers, body, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(Math.floor((e.loaded / e.total) * 100)); };
+    xhr.onload = () => {
+      if (xhr.status === 401) { clearToken(); reject(new Error("登录已过期，请再点一次刚才的按钮")); return; }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText));
+      else reject(new Error(`上传失败 ${xhr.status}：${xhr.responseText.slice(0, 200)}`));
+    };
+    xhr.onerror = () => reject(new Error("上传失败：网络错误"));
+    xhr.send(body);
+  });
+}
+async function uploadResumable(method, url, metadata, bytes, onProgress) {
+  const t = await getToken();
+  if (bytes.byteLength <= MULTIPART_MAX) {
+    const boundary = "b" + Math.random().toString(36).slice(2);
+    const body = new Blob([
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+      `--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`,
+      bytes,
+      `\r\n--${boundary}--`,
+    ]);
+    return xhrSend(method, `${url}?uploadType=multipart&fields=id,name,headRevisionId,modifiedTime`,
+      { Authorization: "Bearer " + t, "Content-Type": `multipart/related; boundary=${boundary}` }, body, onProgress);
+  }
+  const init = await fetch(`${url}?uploadType=resumable&fields=id,name,headRevisionId,modifiedTime`, {
+    method,
+    headers: {
+      Authorization: "Bearer " + t,
+      "Content-Type": "application/json; charset=UTF-8",
+      "X-Upload-Content-Type": "application/pdf",
+      "X-Upload-Content-Length": String(bytes.byteLength),
+    },
+    body: JSON.stringify(metadata),
+  });
+  if (init.status === 401) { clearToken(); throw new Error("登录已过期，请再点一次刚才的按钮"); }
+  if (!init.ok) throw new Error(`Google Drive 返回 ${init.status}：${(await init.text()).slice(0, 200)}`);
+  const session = init.headers.get("Location");
+  if (!session) throw new Error("大文件（超过 5 MB）上传失败：浏览器拿不到 Google 的上传地址，请告诉我");
+  return xhrSend("PUT", session, { "Content-Type": "application/pdf" }, bytes, onProgress);
+}
+
+let uploading = false;
+async function uploadLocal(file) {
+  const folder = getFolder();
+  if (!folder) { fail(new Error("请先在左边选好存放 PDF 的文件夹")); return; }
+  const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  if (!isPdf) { fail(new Error(`「${file.name}」不是 PDF`)); return; }
+  if (uploading) return;
+  const tp = getToken();  // keep inside the user gesture
+  uploading = true;
+  refreshButtons();
+  try {
+    await tp;
+    if (!(await ensureSavedBeforeLeaving())) { setStatus("已取消上传"); return; }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // Open the local copy right away (PDF.js takes ownership of the buffer, so give it a copy);
+    // the upload continues in the background and Save unlocks when it finishes.
+    await showDoc({ id: null, name: file.name, headRevisionId: null }, bytes.slice());
+    const shown = current;
+    const out = await uploadResumable("POST", UPLOAD, { name: file.name, mimeType: "application/pdf", parents: [folder.id] }, bytes,
+      (pct) => setStatus(`已打开本地副本，正在上传到 Drive… ${pct}%（传完才能保存）`));
+    if (current === shown) {
+      current.id = out.id;
+      current.rev = out.headRevisionId;
+    }
+    addRecent(out.id, out.name || file.name);
+    setStatus(`已上传到「${folder.name}」`);
+  } catch (e) {
+    fail(e);
+  } finally {
+    uploading = false;
+    refreshButtons();
+  }
+}
+$("btnUpload").onclick = () => $("fileInput").click();
+$("fileInput").onchange = (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (f) uploadLocal(f);
+};
+function hookDrop(win) {
+  win.addEventListener("dragover", (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); }, true);
+  win.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+    if (!f) return;
+    if ($("main").classList.contains("hidden")) { fail(new Error("请先登录")); return; }
+    uploadLocal(f);
+  }, true);
+}
+hookDrop(window);
+
+$("btnSave").onclick = () => save();
+async function save() {
+  if (!current || saving) return false;
+  if (!current.id) { setStatus("文件还在上传到 Drive，传完再保存", true); return false; }
+  const tp = getToken();  // keep inside the user gesture
+  saving = true;
+  refreshButtons();
+  try {
+    await tp;
+    await commitPending();
+    const doc = app().pdfDocument;
+    if (!doc || doc.fingerprints[0] !== current.fingerprint) {
+      throw new Error("查看器里的文件和 Drive 上打开的不是同一个，没有保存");
+    }
+    setStatus("正在检查 Drive 上的版本…");
+    const fresh = await (await drive(`${DRIVE}/${current.id}?fields=headRevisionId`)).json();
+    if (fresh.headRevisionId && current.rev && fresh.headRevisionId !== current.rev &&
+        !confirm("这个文件在你打开之后，在别的地方被改过。仍然用当前内容覆盖吗？（Drive 会保留旧版本）")) {
+      setStatus("已取消保存");
+      return false;
+    }
+    setStatus("正在生成 PDF…");
+    const bytes = await doc.saveDocument();
+    setStatus("正在上传到 Drive…");
+    const out = await uploadResumable("PATCH", `${UPLOAD}/${current.id}`, {}, bytes,
+      (pct) => setStatus(`正在上传到 Drive… ${pct}%`));
+    current.rev = out.headRevisionId;
+    doc.annotationStorage.resetModified();
+    setStatus("已保存 " + new Date(out.modifiedTime).toLocaleTimeString());
+    return true;
+  } catch (e) {
+    fail(e);
+    return false;
+  } finally {
+    saving = false;
+    refreshButtons();
+  }
+}
+
+window.addEventListener("beforeunload", (e) => {
+  if (isDirty() || editorMode() > 0) { e.preventDefault(); e.returnValue = ""; }
+});
+
+// ---------- rename ----------
+$("btnRename").onclick = () => rename();
+async function rename() {
+  if (!current || !current.id) return;
+  const tp = getToken();  // keep inside the user gesture
+  let name = prompt("新的文件名：", current.name);
+  if (name === null) return;
+  name = name.trim().replace(/[\\/]/g, "-");
+  if (!name) { setStatus("文件名不能为空", true); return; }
+  if (!/\.pdf$/i.test(name)) name += ".pdf";
+  if (name === current.name) return;
+  const target = current;
+  try {
+    await tp;
+    setStatus("正在重命名…");
+    const out = await (await drive(`${DRIVE}/${target.id}?fields=id,name`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({ name }),
+    })).json();
+    target.name = out.name;
+    renameRecent(out.id, out.name);
+    if (current === target) {
+      $("docName").textContent = out.name;
+      document.title = out.name + " · PDF 批注";
+      app()._contentDispositionFilename = out.name;  // used as the download file name
+    }
+    setStatus(`已重命名为「${out.name}」`);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+// ---------- recent files (ids only, kept in this browser) ----------
+function getRecent() {
+  try { return JSON.parse(localStorage.getItem("pdfRecent") || "[]"); } catch { return []; }
+}
+function renameRecent(id, name) {
+  localStorage.setItem("pdfRecent", JSON.stringify(getRecent().map((x) => (x.id === id ? { id, name } : x))));
+  renderRecent();
+}
+function addRecent(id, name) {
+  const list = [{ id, name }, ...getRecent().filter((x) => x.id !== id)].slice(0, 30);
+  localStorage.setItem("pdfRecent", JSON.stringify(list));
+  renderRecent();
+}
+function removeRecent(id) {
+  localStorage.setItem("pdfRecent", JSON.stringify(getRecent().filter((x) => x.id !== id)));
+  renderRecent();
+}
+function renderRecent() {
+  const box = $("recent");
+  box.innerHTML = "";
+  const list = getRecent();
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">还没有</div>';
+    return;
+  }
+  for (const f of list) {
+    const a = document.createElement("a");
+    a.textContent = f.name;
+    a.title = f.name;
+    if (current && current.id === f.id) a.classList.add("active");
+    a.onclick = () => openFile(f.id);
+    box.append(a);
+  }
+}
+</script>
+</body>
+</html>

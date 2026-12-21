@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yizheng Jiao's Homepage</title>
+  <link rel="icon" href="/img/atlas.png">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+  <style>
+    html { scrollbar-gutter: stable; }
+    body { margin: 0; font-family: "Lato", Helvetica, Arial, sans-serif; color: #212121; font-size: 17px; line-height: 1.75; background: #fff; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; max-width: 1300px; margin: 0 auto; padding: 14px 40px; box-sizing: border-box; }
+    .topbar .brand { font-size: 24px; font-weight: 300; color: #212121; text-decoration: none; }
+    .topbar .brand:hover { color: #1a1adb; }
+    .topbar nav a { margin-left: 22px; color: #212121; text-decoration: none; font-size: 16px; }
+    .topbar nav a:hover { color: #1a1adb; }
+    h1.name { text-align: center; color: #1a1adb; font-weight: 400; font-size: clamp(44px, 7vw, 84px); letter-spacing: 1px; margin: 40px 0 110px; }
+    main { max-width: 1300px; margin: 0 auto; padding: 0 40px 80px; }
+    .bio { display: flex; gap: 56px; align-items: flex-start; flex-wrap: wrap; margin-left: 0; }
+    .bio img { width: 253px; height: 253px; object-fit: cover; }
+    .bio .info { padding-top: 22px; }
+    .bio .info p { margin: 0 0 18px; }
+    .bio .info .gap { margin-top: 36px; }
+    h2 { font-size: 22px; font-weight: 700; margin: 120px 0 40px 12px; }
+    h3 { font-size: 20px; font-weight: 700; margin: 34px 0 18px 12px; }
+    ul.pubs { list-style: none; margin: 0; padding-left: 72px; }
+    ul.pubs li { margin-bottom: 18px; }
+    a { color: #1a1adb; }
+    footer { text-align: center; color: #888; font-size: 14px; margin-top: 60px; }
+    @media (max-width: 700px) { .bio { gap: 20px; } ul.pubs { padding-left: 20px; } h1.name { margin-bottom: 50px; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <a class="brand" href="/">Yizheng Jiao's Homepage</a>
+    <nav>
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="https://github.com/jyizheng">GitHub</a>
+    </nav>
+</div>
+
+
+  <h1 class="name">Yizheng Jiao</h1>
+
+  <main>
+    <section class="bio">
+      <img src="/img/my_image.png" alt="Yizheng Jiao">
+      <div class="info">
+        <p>Ph.D from Computer Science Department at The University of North Carolina at Chapel Hill</p>
+        <p>Senior Software Engineer of Model Performance Team at Baseten</p>
+        <p class="gap">Email: jyizheng AT gmail.com</p>
+        <p class="gap"><b>Research Interests</b></p>
+        <p>LLM Systems, Storage System, High Performance Computing and GPU Architecture</p>
+      </div>
+    </section>
+
+    
+    <h2 id="publications">Publications</h2>
+
+    <h3>Preprints:</h3>
+    <ul class="pubs"><li><b>[arXiv 2026]:</b> Wenxin Zhan, <b>Yizheng Jiao</b>, Haifeng Song, Shuai Xu, Chencheng Pan, Jiayi Feng, Anjie Xie. <b><i>TrustMed-RL: Long-Horizon Reinforcement Learning for Evidence-Grounded Clinical Diagnosis</i></b>. <a href="https://arxiv.org/abs/2610.04387">[link]</a></li>
+<li><b>[arXiv 2026]:</b> Chuyue Sun, Su Fong, Zhiyi Kuang, <b>Yizheng Jiao</b>, Nina Narodytska, Haoze Wu, David L. Dill, Clark Barrett. <b><i>An AI Approach to Verified Production Cryptographic Libraries</i></b>. <a href="https://arxiv.org/abs/2608.00965">[link]</a></li>
+</ul>
+
+    <h3>Conference:</h3>
+    <ul class="pubs"><li><b>[FAST 2027]:</b> <b>Yizheng Jiao</b>, Wenhan Ji, Xiaolong Huang, Yuqi Mai, Debnil Sur, Xilin Tang, Shawn Khandia, Alex Conway, Rob Johnson, Don Porter. <b><i>NeedleDB: Simpler and Faster Data Protection for Key-Value Stores</i></b>.</li>
+<li><b>[ICML 2026]:</b> <b><i>A Very Big Video Reasoning Suite</i></b>.</li>
+<li><b>[EMNLP 2025]:</b> Yang Wu, Huayi Zhang, <b>Yizheng Jiao</b>, Lin Ma, Xiaozhong Liu, Jinhong Yu, Dongyu Zhang, Dezhi Yu, Wei Xu. <b><i>ROSE: A Reward-Oriented Data Selection Framework for LLM Task-Specific Instruction Tuning</i></b>. <a href="https://arxiv.org/abs/2412.00631">[link]</a></li>
+<li><b>[VLDB 2024]:</b> Hao Wang, Jiaxin Ou, Ming Zhao, Sheng Qiu, <b>Yizheng Jiao</b>, Yi Wang, Qizhong Mao, Zhengyu Yang, Yang Liu, Jianyang Hu, Jingwei Zhang, Jinrui Liu, Jiaqiang Chen, Yong Sheng, Cao Lixun, Heng Zhang, Hongde Li, Ming Li, Yue Ma, Lei Zhang, Jian Liu, Guanghui Zhang, Fei Liu, Jianjun Chen. <b><i>LavaStore: ByteDance's Purpose-built, High-performance, Cost-effective Local Storage Engine for Cloud Services</i></b>.</li>
+<li><b>[EuroSys 2022]:</b> <b>Yizheng Jiao</b>, Simon Bertron, Nirjhar Mukherjee, Rory Bennett, Michael A. Bender, Alex Conway, Martin Farach-Colton, William Jannen, Rob Johnson, Donald E. Porter, and Jun Yuan. <b><i>BetrFS: A Compleat File System for Commodity SSDs</i></b>.</li>
+<li><b>[FAST 2020]:</b> Yang Zhan, Alex Conway, <b>Yizheng Jiao</b>, Nirjhar Mukherjee, Ian Groombridge, Michael A. Bender, Martin Farach-Colton, William Jannen, Rob Johnson, Donald E. Porter, and Jun Yuan. <b><i>How to Copy Files</i></b>.</li>
+<li><b>[ICPR 2019]:</b> Wenhui Zhang, <b>Yizheng Jiao</b>, Dazhong Wu, Srivatsa Srinivasa, Asmit De, Swaroop Ghosh, Peng Liu. <b><i>ArmorPLC: Cyber Security Threats Detection through Ladder Logic Validation for PLCs</i></b>.</li>
+<li><b>[HotStorage 2019]:</b> Alex Conway, Eric Knorr, <b>Yizheng Jiao</b>, Michael A. Bender, William Jannen, Rob Johnson, Donald Porter, Martin Farach-Colton. <b><i>Filesystem Aging: It's more Usage than Fullness</i></b>.</li>
+<li><b>[SPAA 2019]:</b> Michael A. Bender, Alexander Conway, Martin Farach-Colton, William Jannen, <b>Yizheng Jiao</b>, Rob Johnson, Eric Knorr, Sara McAllister, Nirjhar Mukherjee, Prashant Pandey, Donald E. Porter, Jun Yuan, and Yang Zhan. <b><i>Small Refinements to the DAM Can Have Big Consequences for Data-Structure Design</i></b>.</li>
+<li><b>[FAST 2018]:</b> Yang Zhan, Alex Conway, <b>Yizheng Jiao</b>, Eric Knorr, Michael A. Bender, Martin Farach-Colton, William Jannen, Rob Johnson, Donald E. Porter, Jun Yuan. <b><i>The Full Path of Full-Path Indexing</i></b>.</li>
+<li><b>[FAST 2017]:</b> Alex Conway, Ainesh Bakshi, <b>Yizheng Jiao</b>, Yang Zhan, Michael A. Bender, William Jannen, Bradley C. Kuszmaul, Donald Porter, Jun Yuan, Martin Farach-Colton. <b><i>File System Fated for Senescence? Nonsense, Says Science!</i></b>.</li>
+<li><b>[SOSP 2015]:</b> Chia-Che Tsai, Yang Zhan, Jayashree Reddy, <b>Yizheng Jiao</b>, Tao Zhang, Donald E. Porter. <b><i>How to Get More Value From Your File System Directory Cache</i></b>.</li>
+<li><b>[FAST 2015]:</b> William Jannen, Jun Yuan, Yang Zhan, Amogh Akshintala, John Esmet, <b>Yizheng Jiao</b>, Ankur Mittal, Prashant Pandey, Phaneendra Reddy, Leif Walsh, Michael Bender, Martin Farach-Colton, Rob Johnson, Bradley C. Kuszmaul, Donald E. Porter. <b><i>BetrFS: A Right-Optimized Write-Optimized File System</i></b>.</li>
+<li><b>[SC 2013]:</b> Xiaobing Li, Yandong Wang, <b>Yizheng Jiao</b>, Cong Xu, Weikuan Yu. <b><i>Coomr: Cross-Task Coordination for Efficient Data Management in MapReduce Programs</i></b>.</li>
+<li><b>[PACT 2013]:</b> Bin Wang, Bo Wu, Dong Li, Xipeng Shen, Weikuan Yu, <b>Yizheng Jiao</b>, Jeffrey S. Vetter. <b><i>Exploring Hybrid Memory for GPU Energy Efficiency through Software-Hardware Co-Design</i></b>.</li>
+<li><b>[MASCOTS 2013]:</b> Bin Wang, <b>Yizheng Jiao</b>, Xipeng Shen, Dong Li, Weikuan Yu. <b><i>A Versatile Performance and Energy Simulation Tool for GPU Global Memory</i></b>.</li>
+<li><b>[BAWD 2013]:</b> Yandong Wang, <b>Yizheng Jiao</b>, Cong Xu, Xiaobing Li, Teng Wang, Xinyu Yue, Cristi Cira, Bin Wang, Zhuo Liu, Bliss Bailey, Weikuan Yu. <b><i>Assessing the Performance Impact of High-Speed Interconnects on MapReduce</i></b>.</li>
+</ul>
+
+    <h3>Patent:</h3>
+    <ul class="pubs"><li><b>Yizheng Jiao</b>, et al. <b><i>Design and implementation for efficient log storage</i></b>. European Patent Application EP4530856A1. Published April 2, 2025.</li>
+<li><b>Yizheng Jiao</b>, et al. <b><i>Key-value store and file system</i></b>. U.S. Patent Application US20240086362A1. Published March 14, 2024.</li>
+<li><b>Yizheng Jiao</b>, et al. <b><i>Systems and methods for input/output dispatch</i></b>. U.S. Patent Application US20240036767A1. Published February 1, 2024.</li>
+<li><b>Yizheng Jiao</b>, et al. <b><i>Efficient append-only file system for high-performance key-value stores</i></b>. U.S. Patent Application US20240028566A1. Published January 25, 2024.</li>
+</ul>
+
+    <footer>&copy; 2026 Yizheng Jiao</footer>
+  </main>
+  <script>
+    // When embedded (e.g. in Google Sites), open links in a new tab:
+    // sites like GitHub/arXiv refuse to load inside an iframe.
+    if (window.top !== window.self) {
+      document.querySelectorAll('a[href]').forEach(function (a) {
+        a.target = '_blank';
+        a.rel = 'noopener';
+      });
+    }
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>图片</title>
+<style>
+  html, body { margin: 0; height: 100%; font-family: -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; color: #202124; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #dadce0; background: #f8f9fa; flex-wrap: wrap; }
+  header .title { font-weight: 600; margin-right: 6px; }
+  header .status { color: #5f6368; font-size: 13px; margin-left: auto; }
+  header .status.err { color: #c5221f; }
+  header a { color: #1a73e8; font-size: 13px; }
+  button { font: inherit; padding: 4px 12px; border: 1px solid #dadce0; border-radius: 6px; background: #fff; cursor: pointer; }
+  button:hover:not(:disabled) { background: #f1f3f4; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+  button.primary:hover:not(:disabled) { background: #1765cc; }
+  #main { flex: 1; display: flex; min-height: 0; }
+  #side { width: 230px; border-right: 1px solid #dadce0; overflow: auto; padding: 8px; box-sizing: border-box; }
+  #side h3 { font-size: 12px; color: #5f6368; margin: 10px 4px 4px; font-weight: 600; }
+  #side .folder { margin: 0 4px 8px; color: #3c4043; line-height: 1.5; }
+  #side .folder button { margin-top: 6px; width: 100%; }
+  #content { flex: 1; overflow: auto; padding: 14px 16px; min-width: 0; }
+  #drop { border: 2px dashed #dadce0; border-radius: 8px; padding: 26px 12px; text-align: center; color: #5f6368; }
+  body.over #drop { border-color: #1a73e8; background: #f8fbff; }
+  #drop a { color: #1a73e8; cursor: pointer; text-decoration: underline; }
+  .namerow { display: flex; gap: 8px; align-items: center; margin-top: 10px; color: #3c4043; max-width: 560px; }
+  .namerow input { flex: 1; font: inherit; padding: 4px 8px; border: 1px solid #dadce0; border-radius: 6px; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 16px; }
+  .card { border: 1px solid #dadce0; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; background: #fff; }
+  .card .thumb { height: 150px; background: #f8f9fa; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .card .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .card .n { padding: 6px 8px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .s { padding: 0 8px; color: #5f6368; font-size: 13px; min-height: 1.3em; }
+  .card .s.err { color: #c5221f; }
+  .card .act { display: flex; gap: 4px; padding: 6px 8px 8px; flex-wrap: wrap; }
+  .card .act button { padding: 2px 8px; font-size: 13px; }
+  .empty { color: #80868b; margin-top: 16px; }
+  #login { margin: auto; text-align: center; max-width: 420px; line-height: 1.6; }
+  #login p { color: #5f6368; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <span class="title">图片</span>
+  <button id="btnUpload" class="primary" disabled title="选择图片上传到 Drive（也可以粘贴或拖进页面）">上传</button>
+  <input id="fileInput" type="file" accept="image/*" multiple class="hidden">
+  <button id="btnRefresh" disabled>刷新</button>
+  <span class="status" id="status"></span>
+  <a href="../pdf/">PDF 批注 →</a>
+  <button id="btnLogout" class="hidden">退出</button>
+</header>
+
+<div id="login">
+  <h2>图片</h2>
+  <p>图片存放在你的 Google Drive 里。页面只能访问你在这里选过或上传过的文件。</p>
+  <button id="btnLogin" class="primary" disabled>用 Google 登录</button>
+</div>
+
+<div id="main" class="hidden">
+  <div id="side">
+    <h3>文件夹</h3>
+    <div class="folder" id="folderBox"></div>
+  </div>
+  <div id="content">
+    <div id="drop">按 ⌘V / Ctrl+V 粘贴图片，或把图片拖进页面，或 <a id="pick">选择文件</a></div>
+    <label class="namerow">文件名 <input id="imgName" placeholder="可选；留空则用原文件名或 img-日期-时间"></label>
+    <div id="grid"></div>
+    <div id="empty" class="empty hidden">这个文件夹里还没有从这里存的图片</div>
+  </div>
+</div>
+
+<script>
+const CFG = {
+  clientId: "1009072026160-t34upqn5nfcn5bajct0gaccd1g1lvlua.apps.googleusercontent.com",
+  apiKey: "AIzaSyCQ2FAbREmZqenrLsJZUE1l5AOpvBhxxdM",
+  appId: "1009072026160",
+  folderName: "Images",
+  scope: "https://www.googleapis.com/auth/drive.file",
+};
+const DRIVE = "https://www.googleapis.com/drive/v3/files";
+const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+
+const $ = (id) => document.getElementById(id);
+let tokenClient = null, token = null, tokenExp = 0;
+let pickerLoaded = false;
+
+function setStatus(text, isErr = false) {
+  const el = $("status");
+  el.textContent = text;
+  el.classList.toggle("err", isErr);
+}
+function fail(e) {
+  console.error(e);
+  setStatus(String(e.message || e), true);
+}
+
+// ---------- Google auth (token is shared with /pdf/ within the tab) ----------
+function restoreToken() {
+  try {
+    const t = JSON.parse(sessionStorage.getItem("gtok") || "null");
+    if (t && t.exp > Date.now() + 60e3) { token = t.token; tokenExp = t.exp; }
+  } catch {}
+}
+function clearToken() {
+  token = null; tokenExp = 0;
+  sessionStorage.removeItem("gtok");
+}
+// Must be called synchronously inside a user gesture so the popup is not blocked.
+function getToken() {
+  if (token && tokenExp > Date.now() + 60e3) return Promise.resolve(token);
+  return new Promise((resolve, reject) => {
+    tokenClient.callback = (r) => {
+      if (r.error) { reject(new Error("登录失败：" + r.error)); return; }
+      token = r.access_token;
+      tokenExp = Date.now() + r.expires_in * 1000;
+      sessionStorage.setItem("gtok", JSON.stringify({ token, exp: tokenExp }));
+      resolve(token);
+    };
+    tokenClient.error_callback = (e) => reject(new Error("登录窗口被关闭或被拦截（" + (e.type || "error") + "）"));
+    tokenClient.requestAccessToken({ prompt: "" });
+  });
+}
+async function drive(url, opts = {}) {
+  const t = await getToken();
+  const r = await fetch(url, { cache: "no-store", ...opts, headers: { ...(opts.headers || {}), Authorization: "Bearer " + t } });
+  if (r.status === 401) { clearToken(); throw new Error("登录已过期，请再操作一次"); }
+  if (!r.ok) throw new Error(`Google Drive 返回 ${r.status}：${(await r.text()).slice(0, 200)}`);
+  return r;
+}
+function initGoogle() {
+  tokenClient = google.accounts.oauth2.initTokenClient({ client_id: CFG.clientId, scope: CFG.scope, callback: () => {} });
+  $("btnLogin").disabled = false;
+  restoreToken();
+  if (token) showApp();
+}
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src; s.async = true; s.onload = resolve; s.onerror = () => reject(new Error("加载失败：" + src));
+    document.head.appendChild(s);
+  });
+}
+loadScript("https://accounts.google.com/gsi/client").then(initGoogle).catch(fail);
+loadScript("https://apis.google.com/js/api.js")
+  .then(() => gapi.load("picker", () => { pickerLoaded = true; renderFolder(); }))
+  .catch(fail);
+
+$("btnLogin").onclick = () => { getToken().then(showApp).catch(fail); };
+$("btnLogout").onclick = () => {
+  if (token) google.accounts.oauth2.revoke(token, () => {});
+  clearToken();
+  location.reload();
+};
+const loggedIn = () => !$("main").classList.contains("hidden");
+function showApp() {
+  $("login").classList.add("hidden");
+  $("main").classList.remove("hidden");
+  $("btnLogout").classList.remove("hidden");
+  renderFolder();
+  refreshButtons();
+  setStatus("已登录");
+  if (getFolder()) loadList();
+}
+function refreshButtons() {
+  const ok = loggedIn() && !!getFolder();
+  $("btnUpload").disabled = !ok;
+  $("btnRefresh").disabled = !ok;
+}
+
+// ---------- Images folder ----------
+function getFolder() {
+  try {
+    const f = JSON.parse(localStorage.getItem("imageFolder") || "null");
+    if (f) return f;
+    // Images saved earlier from the PDF page went to Papers/Images; keep using that folder.
+    const old = JSON.parse(localStorage.getItem("imgFolder") || "null");
+    if (old && old.id) {
+      const m = { id: old.id, name: old.name || CFG.folderName };
+      localStorage.setItem("imageFolder", JSON.stringify(m));
+      return m;
+    }
+  } catch {}
+  return null;
+}
+function setFolder(f) {
+  localStorage.setItem("imageFolder", JSON.stringify({ id: f.id, name: f.name }));
+  renderFolder();
+  refreshButtons();
+  loadList();
+}
+function renderFolder() {
+  const box = $("folderBox");
+  const f = getFolder();
+  box.innerHTML = "";
+  const btn = (text, fn, needPicker) => {
+    const b = document.createElement("button");
+    b.textContent = text; b.onclick = fn; b.disabled = !!needPicker && !pickerLoaded;
+    return b;
+  };
+  if (f) {
+    box.append("📁 " + f.name, btn("换一个文件夹", pickFolder, true), btn(`新建「${CFG.folderName}」文件夹`, createFolder));
+    return;
+  }
+  box.append(`还没选文件夹。请选一个存图片的文件夹，或新建「${CFG.folderName}」。`,
+    btn("选择文件夹", pickFolder, true), btn(`新建「${CFG.folderName}」文件夹`, createFolder));
+}
+function pickFolder() {
+  getToken().then((t) => {
+    const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+      .setIncludeFolders(true)
+      .setSelectFolderEnabled(true)
+      .setMimeTypes(FOLDER_MIME)
+      .setQuery(CFG.folderName);
+    new google.picker.PickerBuilder()
+      .setOAuthToken(t)
+      .setDeveloperKey(CFG.apiKey)
+      .setAppId(CFG.appId)
+      .setOrigin(location.origin)
+      .setLocale("zh-CN")
+      .setTitle("选择存放图片的文件夹")
+      .addView(view)
+      .setCallback((data) => {
+        if (data.action !== google.picker.Action.PICKED || !data.docs || !data.docs[0]) return;
+        const f = data.docs[0];
+        setFolder(f);
+        whyNotWritable(f).then((why) => {
+          if (why) setStatus(`「${f.name}」存不进去：${why}。请点左边的「新建「${CFG.folderName}」文件夹」`, true);
+        });
+      })
+      .build().setVisible(true);
+  }).catch(fail);
+}
+// A folder this page creates is always writable for it (drive.file scope).
+async function newFolder() {
+  return (await drive(DRIVE + "?fields=id,name", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: CFG.folderName, mimeType: FOLDER_MIME }),
+  })).json();
+}
+function createFolder() {
+  const tp = getToken();  // keep inside the user gesture
+  tp.then(newFolder).then((f) => { setFolder(f); setStatus(`已在 Drive 根目录新建「${f.name}」`); }).catch(fail);
+}
+// Returns null when the page can add files to the folder, else the reason.
+async function whyNotWritable(f) {
+  try {
+    const t = await getToken();
+    const r = await fetch(`${DRIVE}/${f.id}?fields=id,trashed,capabilities(canAddChildren)&supportsAllDrives=true`,
+      { cache: "no-store", headers: { Authorization: "Bearer " + t } });
+    if (r.status === 404) return "Google 没有把这个文件夹授权给本页面（或它已被删除）";
+    if (!r.ok) return null;
+    const m = await r.json();
+    if (m.trashed) return "这个文件夹在回收站里";
+    if (m.capabilities && m.capabilities.canAddChildren === false) return "你对这个文件夹只有查看权限，或本页面无权往里面添加文件";
+    return null;
+  } catch { return null; }
+}
+// Called when an upload into `bad` was refused. Offers a fresh folder; several
+// queued uploads share one question.
+let declinedFolder = null;  // the user said no for this batch; do not ask once per image
+async function replaceFolder(bad) {
+  const now = getFolder();
+  if (now && now.id !== bad.id) return now;
+  const refuse = () => new Error(`没有上传：存不进「${bad.name}」。请在左边换一个或新建文件夹`);
+  if (declinedFolder === bad.id) throw refuse();
+  const why = (await whyNotWritable(bad)) || "Google Drive 拒绝本页面往这个文件夹里写文件";
+  const ok = confirm(`存不进「${bad.name}」：${why}。\n\n` +
+    `确定：在 Drive 根目录新建一个「${CFG.folderName}」文件夹，图片存到那里。以后你可以在 Drive 里把它挪到任何位置，不影响这里使用。\n` +
+    `取消：这次不上传`);
+  if (!ok) { declinedFolder = bad.id; throw refuse(); }
+  const f = await newFolder();
+  localStorage.setItem("imageFolder", JSON.stringify({ id: f.id, name: f.name }));
+  renderFolder();
+  return f;
+}
+
+// ---------- upload ----------
+const MULTIPART_MAX = 5 * 1024 * 1024;
+const FIELDS = "id,name,webViewLink,thumbnailLink";
+function xhrSend(method, url, headers, body, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(Math.floor((e.loaded / e.total) * 100)); };
+    xhr.onload = () => {
+      if (xhr.status === 401) { clearToken(); reject(new Error("登录已过期，请再操作一次")); return; }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText));
+      else reject(new Error(`上传失败 ${xhr.status}：${xhr.responseText.slice(0, 200)}`));
+    };
+    xhr.onerror = () => reject(new Error("上传失败：网络错误"));
+    xhr.send(body);
+  });
+}
+async function uploadImage(metadata, bytes, mime, onProgress) {
+  const t = await getToken();
+  if (bytes.byteLength <= MULTIPART_MAX) {
+    const boundary = "b" + Math.random().toString(36).slice(2);
+    const body = new Blob([
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+      `--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`,
+      bytes,
+      `\r\n--${boundary}--`,
+    ]);
+    return xhrSend("POST", `${UPLOAD}?uploadType=multipart&supportsAllDrives=true&fields=${FIELDS}`,
+      { Authorization: "Bearer " + t, "Content-Type": `multipart/related; boundary=${boundary}` }, body, onProgress);
+  }
+  const init = await fetch(`${UPLOAD}?uploadType=resumable&supportsAllDrives=true&fields=${FIELDS}`, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + t,
+      "Content-Type": "application/json; charset=UTF-8",
+      "X-Upload-Content-Type": mime,
+      "X-Upload-Content-Length": String(bytes.byteLength),
+    },
+    body: JSON.stringify(metadata),
+  });
+  if (init.status === 401) { clearToken(); throw new Error("登录已过期，请再操作一次"); }
+  if (!init.ok) throw new Error(`Google Drive 返回 ${init.status}：${(await init.text()).slice(0, 200)}`);
+  const session = init.headers.get("Location");
+  if (!session) throw new Error("大图片（超过 5 MB）上传失败：浏览器拿不到 Google 的上传地址，请告诉我");
+  return xhrSend("PUT", session, { "Content-Type": mime }, bytes, onProgress);
+}
+
+const IMG_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp",
+                  "image/svg+xml": "svg", "image/bmp": "bmp", "image/heic": "heic", "image/avif": "avif" };
+const EXT_RE = /\.(png|jpe?g|gif|webp|svg|bmp|heic|avif)$/i;
+const isImage = (f) => (f.type || "").startsWith("image/") || EXT_RE.test(f.name || "");
+const cleanName = (s) => s.trim().replace(/[\\/]/g, "-");
+const pad2 = (n) => String(n).padStart(2, "0");
+function timeStamp() {
+  const d = new Date();
+  return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+}
+// Pasted screenshots arrive as "image.png" (Chrome) or with no name; give those a dated name.
+function imageName(file, typed, index, total) {
+  const ext = IMG_EXT[file.type] || ((file.name || "").match(/\.(\w+)$/) || [])[1] || "png";
+  let base;
+  if (typed) base = typed.replace(EXT_RE, "");
+  else if (file.name && !/^image\.\w+$/i.test(file.name)) return cleanName(file.name);
+  else base = "img-" + timeStamp();
+  if (total > 1) base += "-" + (index + 1);
+  return `${base}.${ext}`;
+}
+
+let queue = Promise.resolve();
+function saveImages(files) {
+  if (!loggedIn()) { fail(new Error("请先登录")); return; }
+  if (!getFolder()) { fail(new Error("请先在左边选好存图片的文件夹")); return; }
+  const images = files.filter(isImage);
+  if (!images.length) { fail(new Error("没有找到图片")); return; }
+  const tp = getToken();  // keep inside the user gesture
+  tp.catch(() => {});
+  declinedFolder = null;
+  const typed = cleanName($("imgName").value);
+  $("imgName").value = "";
+  images.forEach((file, i) => {
+    const name = imageName(file, typed, i, images.length);
+    const c = card({ name }, URL.createObjectURL(file));
+    c.status("等待中…");
+    $("grid").prepend(c.el);
+    $("empty").classList.add("hidden");
+    queue = queue.then(() => saveOne(tp, file, name, c));
+  });
+}
+async function saveOne(tp, file, name, c) {
+  const mime = file.type || "image/" + name.split(".").pop().toLowerCase();
+  try {
+    await tp;
+    c.status("上传中…");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const send = (f) => uploadImage({ name, mimeType: mime, parents: [f.id] }, bytes, mime, (pct) => c.status(`上传中 ${pct}%`));
+    let folder = getFolder(), out;
+    try {
+      out = await send(folder);
+    } catch (e) {
+      // 403 "Insufficient permissions for the specified parent" / 404: the page may not write into this folder.
+      if (!/上传失败 40[34]/.test(e.message)) throw e;
+      folder = await replaceFolder(folder);
+      c.status("上传中…");
+      out = await send(folder);
+    }
+    c.ready(out);
+    setStatus(`已存到「${folder.name}」：${out.name}`);
+  } catch (e) {
+    console.error(e);
+    c.status(String(e.message || e), true);
+  }
+}
+
+$("btnUpload").onclick = () => $("fileInput").click();
+$("pick").onclick = () => $("fileInput").click();
+$("fileInput").onchange = (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  if (files.length) saveImages(files);
+};
+window.addEventListener("paste", (ev) => {
+  const images = ev.clipboardData ? [...ev.clipboardData.files].filter(isImage) : [];
+  if (!images.length) return;
+  ev.preventDefault();
+  saveImages(images);
+});
+let dragDepth = 0;
+window.addEventListener("dragenter", () => { dragDepth++; document.body.classList.add("over"); });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("over"); } });
+window.addEventListener("dragover", (ev) => ev.preventDefault());
+window.addEventListener("drop", (ev) => {
+  ev.preventDefault();
+  dragDepth = 0;
+  document.body.classList.remove("over");
+  const files = [...((ev.dataTransfer && ev.dataTransfer.files) || [])];
+  if (files.length) saveImages(files);
+});
+
+// ---------- gallery ----------
+// One card per image. `file` is Drive metadata; localSrc is the preview for a fresh upload.
+function card(file, localSrc) {
+  const el = document.createElement("div");
+  el.className = "card";
+  const thumb = document.createElement("div");
+  thumb.className = "thumb";
+  const img = document.createElement("img");
+  img.alt = "";
+  thumb.append(img);
+  const n = document.createElement("div");
+  n.className = "n";
+  const s = document.createElement("div");
+  s.className = "s";
+  const act = document.createElement("div");
+  act.className = "act";
+  el.append(thumb, n, s, act);
+  const setName = (name) => { n.textContent = name; n.title = name; };
+  setName(file.name);
+  const status = (text, isErr = false) => { s.textContent = text; s.classList.toggle("err", isErr); };
+  const link = () => file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`;
+  const button = (text, fn) => { const b = document.createElement("button"); b.textContent = text; b.onclick = () => fn(b); act.append(b); };
+  function ready(meta) {
+    file = { ...file, ...meta };
+    setName(file.name);
+    status("");
+    thumb.onclick = () => window.open(link(), "_blank", "noopener");
+    button("打开", () => window.open(link(), "_blank", "noopener"));
+    button("复制链接", (b) => navigator.clipboard.writeText(link()).then(
+      () => { b.textContent = "已复制"; setTimeout(() => (b.textContent = "复制链接"), 1500); },
+      () => prompt("复制这个链接：", link())));
+    button("重命名", () => renameImage(file, setName, status));
+  }
+  if (localSrc) {
+    img.src = localSrc;
+  } else {
+    // thumbnailLink is short-lived and sometimes refuses to load; fall back to the file itself.
+    img.onerror = () => {
+      img.onerror = null;
+      drive(`${DRIVE}/${file.id}?alt=media`).then((r) => r.blob()).then((b) => { img.src = URL.createObjectURL(b); }).catch(() => {});
+    };
+    img.referrerPolicy = "no-referrer";
+    if (file.thumbnailLink) img.src = file.thumbnailLink; else img.onerror();
+    ready({});
+  }
+  return { el, status, ready };
+}
+function renameImage(file, setName, status) {
+  const tp = getToken();  // keep inside the user gesture
+  let name = prompt("新的文件名：", file.name);
+  if (name === null) return;
+  name = cleanName(name);
+  if (!name) { status("文件名不能为空", true); return; }
+  if (!/\.\w+$/.test(name)) name += (file.name.match(/\.\w+$/) || [""])[0];
+  if (name === file.name) return;
+  tp.then(() => drive(`${DRIVE}/${file.id}?fields=id,name`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json; charset=UTF-8" },
+    body: JSON.stringify({ name }),
+  })).then((r) => r.json()).then((out) => {
+    file.name = out.name;
+    setName(out.name);
+    status("");
+    setStatus(`已重命名为「${out.name}」`);
+  }).catch((e) => status(String(e.message || e), true));
+}
+
+let listSeq = 0;
+async function loadList() {
+  const folder = getFolder();
+  if (!folder) return;
+  const seq = ++listSeq;
+  try {
+    setStatus("正在读取图片列表…");
+    // drive.file only lists files this site created or opened.
+    const q = `'${folder.id}' in parents and mimeType contains 'image/' and trashed=false`;
+    const r = await (await drive(`${DRIVE}?q=${encodeURIComponent(q)}&orderBy=createdTime desc&pageSize=100&fields=files(id,name,webViewLink,thumbnailLink)`)).json();
+    if (seq !== listSeq) return;
+    const files = r.files || [];
+    $("grid").innerHTML = "";
+    for (const f of files) $("grid").append(card(f).el);
+    $("empty").classList.toggle("hidden", files.length > 0);
+    setStatus(files.length ? `共 ${files.length} 张` : "");
+  } catch (e) {
+    fail(e);
+  }
+}
+$("btnRefresh").onclick = () => { getToken().then(loadList).catch(fail); };
+</script>
+</body>
+</html>

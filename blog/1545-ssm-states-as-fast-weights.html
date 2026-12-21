@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html>
+    <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+  <link type="application/atom+xml" rel="alternate" href="https://jyizheng.github.io/feed.xml" title="Yizheng Jiao" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.1/css/all.min.css" integrity="sha512-+4zCK9k+qNFUR5X+cKL9EIR+ZOhtIloNl9GIKS57V1MyNsYpYcUrUeQc9vNfzsWfV28IaLL3i96P9sdNyeRssA==" crossorigin="anonymous" />
+  <link type="application/atom+xml" rel="alternate" href="https://jyizheng.github.io/feed.xml" title="Jekyll releases posts" />
+  <link rel="preload" href="https://jyizheng.github.io/css/style.css?v=1797811372" as="style">
+  <link rel="stylesheet" href="https://jyizheng.github.io/css/style.css?v=1797811372">
+  <link rel="icon" type="image/x-icon" href="https://jyizheng.github.io/img/atlas.png">
+  <!-- Begin Jekyll SEO tag v2.9.1 -->
+<title>SSM States and MLP Weights Are the Same Mechanism Running at Different Timescales | Yizheng Jiao</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="SSM States and MLP Weights Are the Same Mechanism Running at Different Timescales" />
+<meta name="author" content="jyizheng" />
+<meta property="og:locale" content="en" />
+<meta name="description" content="One intuition makes modern hybrid LLM architectures (Mamba2, Gated DeltaNet, KDA, Qwen3-Next, Kimi-Linear) click almost immediately: an SSM / linear attention hidden state isn’t really a “compressed KV cache.”" />
+<meta name="twitter:description" property="og:description" content="One intuition makes modern hybrid LLM architectures (Mamba2, Gated DeltaNet, KDA, Qwen3-Next, Kimi-Linear) click almost immediately: an SSM / linear attention hidden state isn’t really a “compressed KV cache.”" />
+<link rel="canonical" href="https://jyizheng.github.io/blog/1545-ssm-states-as-fast-weights.html" />
+<meta property="og:url" content="https://jyizheng.github.io/blog/1545-ssm-states-as-fast-weights.html" />
+<meta property="og:site_name" content="Yizheng Jiao" />
+<meta property="og:image" content="https://jyizheng.github.io/img/preview.png" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2026-12-20T23:45:00+00:00" />
+<meta property="article:modified_time" content="2026-12-20T23:45:00+00:00" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://jyizheng.github.io/img/preview.png" />
+<meta name="twitter:title" content="SSM States and MLP Weights Are the Same Mechanism Running at Different Timescales" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"jyizheng"},"dateModified":"2026-12-20T23:45:00+00:00","datePublished":"2026-12-20T23:45:00+00:00","description":"One intuition makes modern hybrid LLM architectures (Mamba2, Gated DeltaNet, KDA, Qwen3-Next, Kimi-Linear) click almost immediately: an SSM / linear attention hidden state isn’t really a “compressed KV cache.”","headline":"SSM States and MLP Weights Are the Same Mechanism Running at Different Timescales","image":"https://jyizheng.github.io/img/preview.png","mainEntityOfPage":{"@type":"WebPage","@id":"https://jyizheng.github.io/blog/1545-ssm-states-as-fast-weights.html"},"url":"https://jyizheng.github.io/blog/1545-ssm-states-as-fast-weights.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+  <script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] } };</script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+  <title>SSM States and MLP Weights Are the Same Mechanism Running at Different TimescalesYizheng Jiao</title>
+</head><body>
+        <div class="topbar">
+    <a class="brand" href="/">Yizheng Jiao's Homepage</a>
+    <nav>
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="https://github.com/jyizheng">GitHub</a>
+    </nav>
+</div>
+
+        <div class="content">
+
+            <h1>SSM States and MLP Weights Are the Same Mechanism Running at Different Timescales</h1>
+            
+                <p class="post-date">20 December 2026</p>
+            
+            
+            <p>One intuition makes modern hybrid LLM architectures (Mamba2, Gated DeltaNet, KDA, Qwen3-Next, Kimi-Linear) click almost immediately: an SSM / linear attention hidden state isn’t really a “compressed KV cache.”</p>
+
+<p>Mathematically, <strong>it is a miniature MLP layer being trained on the fly during inference.</strong></p>
+
+<p>In sequence modeling, this is the divide between <strong>Slow Weights</strong> and <strong>Fast Weights</strong>—two instances of the exact same associative memory mechanism:</p>
+
+<ul>
+  <li><strong>MLP layers (Slow Weights):</strong> Compress world knowledge from the entire training corpus into static parameter matrices \(W\) via backpropagation, then stay frozen at serving time. Retrieving a fact is a matrix multiply: \(Wx\).</li>
+  <li><strong>SSM / Linear Attention states (Fast Weights):</strong> Compress the current prompt into a fixed-size state matrix \(S_t\) token by token during inference. Retrieving context is the exact same operation: \(S_t q_t\).</li>
+</ul>
+
+<hr />
+
+<h2 id="1-the-math-behind-gated-deltanet-gdn-makes-this-literal">1. The Math Behind Gated DeltaNet (GDN) Makes This Literal</h2>
+
+<p>Take the state update in <strong>Gated DeltaNet</strong> (used in recent hybrid models and supported natively in engines like SGLang). First decay the previous state, \(\tilde{S}_{t-1} = \alpha_t S_{t-1}\), then apply the Delta rule:</p>
+
+\[S_t = \tilde{S}_{t-1} - \beta_t (\tilde{S}_{t-1} k_t - v_t) k_t^\top\]
+
+<p>Look closely at the term \((\tilde{S}_{t-1} k_t - v_t) k_t^\top\). That is the <strong>exact gradient</strong> of the key-value reconstruction loss</p>
+
+\[\mathcal{L}(S) = \frac{1}{2}\|S k_t - v_t\|^2\]
+
+<p>with respect to \(S\).</p>
+
+<p>Every time a new token \((k_t, v_t)\) arrives, the model runs <strong>one step of online SGD with weight decay</strong> right inside the forward pass—with \(\alpha_t\) acting as weight decay and \(\beta_t\) as the learning rate—fitting the current context into \(S_t\) before querying it with \(q_t\).</p>
+
+<p>This also explains why Delta-rule architectures (GDN, KDA) noticeably outperform plain additive linear attention (\(S_t = \alpha S_{t-1} + v_t k_t^\top\)). Pure additive updates behave like Hebbian association—new writes simply pile on top of old ones until overlapping keys blur together. The Delta term actively corrects prediction error, erasing stale values along the \(k_t\) direction before writing the new one.</p>
+
+<hr />
+
+<h2 id="2-why-hybrid-models-still-interleave-full-attention">2. Why Hybrid Models Still Interleave Full Attention</h2>
+
+<p>If \(S_t\) is already an online linear layer, why do production hybrid models still mix in Full Attention layers at ratios like 3:1 or 7:1?</p>
+
+<p>The gap comes down to <strong>capacity and nonlinearity</strong>:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="text-align: left">Dimension</th>
+      <th style="text-align: left">MLP Weights (Slow Weights)</th>
+      <th style="text-align: left">SSM / Linear State \(S_t\) (Fast Weights)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="text-align: left"><strong>Update cadence</strong></td>
+      <td style="text-align: left">Backprop during training; frozen at inference</td>
+      <td style="text-align: left">Online per-token update during inference</td>
+    </tr>
+    <tr>
+      <td style="text-align: left"><strong>Memory scope</strong></td>
+      <td style="text-align: left">Global long-term knowledge (shared across all requests)</td>
+      <td style="text-align: left">Short-term context (private to one request)</td>
+    </tr>
+    <tr>
+      <td style="text-align: left"><strong>Capacity</strong></td>
+      <td style="text-align: left">Nonlinear activations + wide hidden dims (massive)</td>
+      <td style="text-align: left">Single linear matrix bounded by head dim \(d_k\)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Static MLPs pack vast amounts of knowledge with minimal interference because of nonlinearities (like SwiGLU) and wide intermediate dimensions. A single linear matrix \(S_t\) (for example, <code class="language-plaintext highlighter-rouge">128 x 128</code> per head) can only hold roughly \(d_k\) orthogonal key-value pairs cleanly before collisions degrade recall. Periodic Full Attention layers provide lossless precision lookup—catching exact details from tens of thousands of tokens back that a fixed-size linear state cannot cleanly separate.</p>
+
+<hr />
+
+<h2 id="3-from-linear-fast-weights-to-ttt-and-titans">3. From Linear Fast Weights to TTT and Titans</h2>
+
+<p>Once you frame recurrent states as test-time trained weights, recent architectures like <strong>TTT-MLP</strong> and <strong>Titans</strong> become the obvious next step: instead of using a single linear matrix as the hidden state, make the per-request state a tiny 2-layer MLP and update it via gradient descent at test time.</p>
+
+<p>Put all three pieces side by side, and modern LLM inference settles into a clean <strong>three-tier memory hierarchy</strong>:</p>
+
+<ol>
+  <li><strong>KV Cache — Lossless External Log:</strong> Exact verbatim recall, growing linearly at \(O(L)\) memory.</li>
+  <li><strong>SSM / Linear State — Working Memory (Fast Weights):</strong> Per-request compressed matrix updated online in \(O(1)\) memory.</li>
+  <li><strong>MLP Weights — Long-Term Memory (Slow Weights):</strong> Globally shared knowledge frozen after training.</li>
+</ol>
+
+<hr />
+
+<h2 id="4-what-this-means-for-serving-systems">4. What This Means for Serving Systems</h2>
+
+<p>Viewing hybrid models through this lens ties both modeling and serving infrastructure together.</p>
+
+<p>It explains why Delta rules matter for accuracy, why full attention layers are still interleaved—and on the systems side, why inference engines (such as SGLang’s <code class="language-plaintext highlighter-rouge">MambaPool</code> and <code class="language-plaintext highlighter-rouge">HybridReqToTokenPool</code>) can’t treat SSM states like append-only KV caches. Because \(S_t\) is a fixed-size weight matrix updated <strong>in place</strong> rather than an immutable log, serving engines manage it in dedicated fixed-slot pools and take explicit copy-on-fork snapshots only where prefix caching (RadixCache) or speculative rollback requires them.</p>
+
+<hr />
+
+<h2 id="further-reading-associative-memory-from-fast-weights-to-test-time-training">Further Reading: Associative Memory, from Fast Weights to Test-Time Training</h2>
+
+<p>The papers below follow the same thread as this post—MLP (slow weights) ↔ SSM / linear attention (fast weights) ↔ online optimization—grouped from foundational intuition, to modern architectures, to unifying frameworks and a critical second look.</p>
+
+<h3 id="foundations-connecting-attention-mlps-and-fast-weights">Foundations: connecting attention, MLPs, and fast weights</h3>
+
+<ul>
+  <li><strong><a href="https://arxiv.org/abs/2012.14913">Transformer Feed-Forward Layers Are Key-Value Memories</a></strong> — Geva, Schuster, Berant, Levy. EMNLP 2021.<br />
+The classic empirical paper behind the “MLP as memory” view. It reads the two-layer FFN of a Transformer as a static key-value store: the first weight matrix holds keys that match input patterns, the second holds values that induce distributions over the output vocabulary, and the residual stream composes them layer by layer into the final prediction.</li>
+  <li><strong><a href="https://arxiv.org/abs/2102.11174">Linear Transformers Are Secretly Fast Weight Programmers</a></strong> — Schlag, Irie, Schmidhuber. ICML 2021.<br />
+The key bridge paper. It shows that linear attention is mathematically equivalent to outer-product Fast Weight Programmers, analyzes the capacity limit of a fixed-size linear matrix used as an associative memory, and brings a Delta-rule-style update (erase, then write) into linear Transformers. GDN and KDA both grow out of this line.</li>
+  <li><strong><a href="https://arxiv.org/abs/2008.02217">Hopfield Networks is All You Need</a></strong> — Ramsauer et al. ICLR 2021.<br />
+Starts from classical associative memory (Hopfield networks), extends it from discrete patterns to continuous states, and shows that its one-step update rule is equivalent to the softmax self-attention of modern Transformers.</li>
+</ul>
+
+<h3 id="modern-architectures-the-delta-rule-ttt-and-deep-neural-memory">Modern architectures: the Delta rule, TTT, and deep neural memory</h3>
+
+<ul>
+  <li><strong><a href="https://arxiv.org/abs/2406.06484">Parallelizing Linear Transformers with the Delta Rule over Sequence Length</a></strong> — Yang, Wang, Zhang, Shen, Kim. NeurIPS 2024.<br />
+<strong><a href="https://arxiv.org/abs/2412.06464">Gated Delta Networks: Improving Mamba2 with Delta Rule</a></strong> — Yang, Kautz, Hatamizadeh. ICLR 2025.<br />
+These two turn the Delta rule from theory into an architecture that trains and runs efficiently on GPUs (chunkwise parallelization), then combine it with Mamba2-style gating to get Gated DeltaNet—the update rule in Section 1, and the one that the Gated DeltaNet kernels in serving engines implement.</li>
+  <li><strong><a href="https://arxiv.org/abs/2407.04620">Learning to (Learn at Test Time): RNNs with Expressive Hidden States</a></strong> — Sun et al. 2024.<br />
+Makes the hidden state itself a small model with its own weights \(W\), and the state update one step of gradient descent on a self-supervised loss. It proposes TTT-Linear (a linear model as the hidden state) and TTT-MLP (a two-layer MLP as the hidden state), establishing “training at inference time” as a paradigm of its own.</li>
+  <li><strong><a href="https://arxiv.org/abs/2501.00663">Titans: Learning to Memorize at Test Time</a></strong> — Behrouz, Zhong, Mirrokni. 2024.<br />
+Turns long-term neural memory into a deep MLP, interprets the gradient as a “surprise” signal, and adds momentum and an adaptive forgetting gate so that key-value associations are memorized online at test time. The memory is then combined with attention over the local context to scale to very long sequences.</li>
+</ul>
+
+<h3 id="unifying-frameworks-and-the-20252026-frontier">Unifying frameworks and the 2025–2026 frontier</h3>
+
+<ul>
+  <li><strong><a href="https://arxiv.org/abs/2504.13173">It’s All Connected: A Journey Through Test-Time Memorization, Attentional Bias, Retention, and Online Optimization</a></strong> (Miras) — Behrouz, Razaviyayn, Zhong, Mirrokni. ICLR 2026.<br />
+The best single paper for seeing the whole map. It places Transformers, RetNet, DeltaNet, GDN, TTT, and Titans in one associative-memory framework, Miras, with four design choices: (1) the memory architecture (vector, matrix, or multi-layer MLP), (2) the attentional bias objective (dot product, \(L_2\), Huber, and others), (3) the retention gate, which reinterprets forgetting mechanisms as regularization, and (4) the memory learning algorithm. Three new variants follow from it: Moneta, Yaad, and Memora.</li>
+  <li><strong><a href="https://arxiv.org/abs/2505.23735">ATLAS: Learning to Optimally Memorize the Context at Test Time</a></strong> — Behrouz et al. 2025.<br />
+Pushes Titans and Miras two steps further. It generalizes the Delta rule, which only looks at the current token, into the Omega rule, which optimizes the memory over a window of current and past tokens; and it replaces plain first-order gradient descent in the inner loop with Muon, which approximates second-order information, to raise memory capacity and long-range retrieval.</li>
+  <li><strong><a href="https://arxiv.org/abs/2602.21204">Test-Time Training with KV Binding Is Secretly Linear Attention</a></strong> — Liu, Elflein, Litany, Gojcic, Li. ICML 2026.<br />
+A sober counterpoint. The authors report several phenomena that contradict the memorization interpretation of TTT with key-value binding, and show that a broad class of these TTT architectures can be rewritten as a learned linear attention operator. Their conclusion is that such models behave less like test-time memorization and more like linear attention with extra representational capacity.</li>
+</ul>
+
+<h3 id="a-suggested-reading-order">A suggested reading order</h3>
+
+<ol>
+  <li><strong>Build the mental model first.</strong> Read Schlag et al. (2021), focusing on Sections 3–4, together with Geva et al. (2021). Half a day is enough to connect “MLPs are slow-weight key-value memories” with “linear attention is a fast weight programmer.”</li>
+  <li><strong>Then get the global map.</strong> Read Sections 2–3 of the Miras paper and its overview table (Table 1) to see which knob each of RetNet, Mamba2, DeltaNet, GDN, TTT, and Titans actually turns.</li>
+  <li><strong>Finally, go deep in one direction.</strong> For inference kernels and chunkwise parallelism, read DeltaNet and GDN closely. For next-generation long-context memory architectures, read TTT → Titans → ATLAS in order, then use the KV-binding paper to check your intuition.</li>
+</ol>
+
+        </div>
+        <footer>&copy; 2026 Yizheng Jiao</footer>
+</body>
+</html>

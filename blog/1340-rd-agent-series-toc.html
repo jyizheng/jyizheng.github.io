@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+    <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+  <link type="application/atom+xml" rel="alternate" href="https://jyizheng.github.io/feed.xml" title="Yizheng Jiao" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.1/css/all.min.css" integrity="sha512-+4zCK9k+qNFUR5X+cKL9EIR+ZOhtIloNl9GIKS57V1MyNsYpYcUrUeQc9vNfzsWfV28IaLL3i96P9sdNyeRssA==" crossorigin="anonymous" />
+  <link type="application/atom+xml" rel="alternate" href="https://jyizheng.github.io/feed.xml" title="Jekyll releases posts" />
+  <link rel="preload" href="https://jyizheng.github.io/css/style.css?v=1797811372" as="style">
+  <link rel="stylesheet" href="https://jyizheng.github.io/css/style.css?v=1797811372">
+  <link rel="icon" type="image/x-icon" href="https://jyizheng.github.io/img/atlas.png">
+  <!-- Begin Jekyll SEO tag v2.9.1 -->
+<title>学习系列: 微软 RD-Agent 源码深度解析 | Yizheng Jiao</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="学习系列: 微软 RD-Agent 源码深度解析" />
+<meta name="author" content="jyizheng" />
+<meta property="og:locale" content="zh" />
+<meta name="description" content="微软的 RD-Agent 是一个旨在通过大语言模型（LLM）自动化工业研发（R&amp;D）流程的开源框架。它通过“研究 (Research)”和“开发 (Development)”两个核心组件，实现了想法的提出、验证和迭代优化，尤其在数据驱动的场景下，如量化交易和医疗预测中展现了巨大潜力。" />
+<meta name="twitter:description" property="og:description" content="微软的 RD-Agent 是一个旨在通过大语言模型（LLM）自动化工业研发（R&amp;D）流程的开源框架。它通过“研究 (Research)”和“开发 (Development)”两个核心组件，实现了想法的提出、验证和迭代优化，尤其在数据驱动的场景下，如量化交易和医疗预测中展现了巨大潜力。" />
+<link rel="canonical" href="https://jyizheng.github.io/blog/1340-rd-agent-series-toc.html" />
+<meta property="og:url" content="https://jyizheng.github.io/blog/1340-rd-agent-series-toc.html" />
+<meta property="og:site_name" content="Yizheng Jiao" />
+<meta property="og:image" content="https://jyizheng.github.io/img/preview.png" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2025-07-10T05:40:00+00:00" />
+<meta property="article:modified_time" content="2025-07-10T05:40:00+00:00" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://jyizheng.github.io/img/preview.png" />
+<meta name="twitter:title" content="学习系列: 微软 RD-Agent 源码深度解析" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"jyizheng"},"dateModified":"2025-07-10T05:40:00+00:00","datePublished":"2025-07-10T05:40:00+00:00","description":"微软的 RD-Agent 是一个旨在通过大语言模型（LLM）自动化工业研发（R\u0026amp;D）流程的开源框架。它通过“研究 (Research)”和“开发 (Development)”两个核心组件，实现了想法的提出、验证和迭代优化，尤其在数据驱动的场景下，如量化交易和医疗预测中展现了巨大潜力。","headline":"学习系列: 微软 RD-Agent 源码深度解析","image":"https://jyizheng.github.io/img/preview.png","mainEntityOfPage":{"@type":"WebPage","@id":"https://jyizheng.github.io/blog/1340-rd-agent-series-toc.html"},"url":"https://jyizheng.github.io/blog/1340-rd-agent-series-toc.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+  <title>学习系列: 微软 RD-Agent 源码深度解析Yizheng Jiao</title>
+</head><body>
+        <div class="topbar">
+    <a class="brand" href="/">Yizheng Jiao's Homepage</a>
+    <nav>
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="https://github.com/jyizheng">GitHub</a>
+    </nav>
+</div>
+
+        <div class="content">
+
+            <h1>学习系列: 微软 RD-Agent 源码深度解析</h1>
+            
+                <p class="post-date">10 July 2025</p>
+            
+            
+            <p>微软的 <code class="language-plaintext highlighter-rouge">RD-Agent</code> 是一个旨在通过大语言模型（LLM）自动化工业研发（R&amp;D）流程的开源框架。它通过“研究 (Research)”和“开发 (Development)”两个核心组件，实现了想法的提出、验证和迭代优化，尤其在数据驱动的场景下，如量化交易和医疗预测中展现了巨大潜力。</p>
+
+<p>我计划用一个系列的文章来深入学习和分析这个项目的源码，理解其设计哲学和实现细节。</p>
+
+<h3 id="系列文章目录">系列文章目录</h3>
+
+<ul>
+  <li><strong>第一部分:</strong> <a href="/blog/1420-rd-agent-part-1-setup.html">项目概览与环境设置</a></li>
+  <li><strong>第二部分:</strong> <a href="/blog/1430-rd-agent-part-2-architecture.html">核心架构：双循环的 R&amp;D 框架</a></li>
+  <li><strong>第三部分:</strong> <a href="/blog/1450-rd-agent-part-3-core-logic.html">代码实现：Agent 如何自主学习与演进</a></li>
+  <li><strong>第四部分:</strong> <a href="/blog/1544-rd-agent-part-4-config-principles.html">配置管理设计五大原则</a></li>
+  <li><em>(未来更多文章将在此处更新…)</em></li>
+</ul>
+
+
+        </div>
+        <footer>&copy; 2026 Yizheng Jiao</footer>
+</body>
+</html>
